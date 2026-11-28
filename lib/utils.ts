@@ -9,7 +9,7 @@ export function currency(value: number, currencyCode = "INR") {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: currencyCode,
-    maximumFractionDigits: 0
+    maximumFractionDigits: 2
   }).format(value || 0);
 }
 

@@ -38,7 +38,8 @@ export function subscribeUserCollection<T extends { id: string }>(
   userId: string,
   collectionName: string,
   callback: (items: T[]) => void,
-  sortField = "createdAt"
+  sortField = "createdAt",
+  onError?: (error: Error) => void
 ) {
   const database = requireDb();
   return onSnapshot(
@@ -52,7 +53,8 @@ export function subscribeUserCollection<T extends { id: string }>(
           return right.localeCompare(left);
         })
       );
-    }
+    },
+    onError
   );
 }
 

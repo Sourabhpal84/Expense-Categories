@@ -1,86 +1,28 @@
-# MAGNEETOZ Business OS
+# MAGNEETOZ Business Management
 
-Production-ready AI-powered business expense management web app built with Next.js 14, TypeScript, Tailwind CSS, shadcn-style UI, Firebase, OpenAI, OCR, Recharts, and Netlify.
+Three-cart operating and finance workspace for **MAGNEETOZ — Taste of Attraction**. Built with Next.js 14, TypeScript, Firebase Authentication, Firestore, Firebase Storage, and Netlify.
 
-## Features
+## Workspace
 
-- Firebase Email/Password and Google authentication
-- Protected dashboard routes with persistent auth state
-- Expense CRUD foundation with receipt upload, category filters, search, notes, and history
-- AI receipt scanner using Tesseract.js OCR plus optional OpenAI Vision parsing
-- Voice expense entry for spoken multilingual expense text
-- AI business insights for spending analysis, budget warnings, cost savings, growth ideas, and financial health score
-- Revenue tracking with orders, channels, best-selling products, and analytics
-- Inventory management with low-stock warnings and restock status
-- Monthly budgets with usage warnings
-- Monthly PDF reports and CSV export
-- Settings for profile, business name, currency, and theme
-- Dark-first premium SaaS UI with glassmorphism, responsive layout, charts, and PWA support
-- Netlify-ready deployment config
-- Secure Firestore and Firebase Storage rules
-- WhatsApp webhook placeholder for future Twilio logging
+- Owner dashboard with date and month totals derived from saved entries; empty accounts show zero rather than sample financial figures.
+- One daily close for Existing Cart, GNIOT College Cart, and Jagat Market Cart. The dated Firestore document ID is deterministic, so one date has one record. Inputs are controlled in shared state and drafts autosave per date in browser storage.
+- Expense entry by cart or central kitchen, category, date, payment mode, description, and optional image/PDF receipt. Central expenses can be split across carts with percentages that total 100%.
+- Separate Kotak, Indian Bank, and SBI balances. Deposits, withdrawals, and paired inter-bank transfers are recorded as bank movements; transfers are excluded from sales and expenses.
+- Central and cart inventory with purchases, transfers, consumption, wastage, stock thresholds, and immutable movement history. Transfers adjust both locations in one Firestore transaction and are not purchases.
+- Daily and monthly reports with date filters, CSV export, A4 PDF download, and browser printing.
+- Existing sign-in and Google authentication, Firebase project configuration, Netlify deployment, and ordering/kitchen modules are retained.
 
-## Tech Stack
+## Financial rules
 
-- Next.js 14 App Router
-- TypeScript
-- Tailwind CSS
-- shadcn/ui-compatible primitives
-- Firebase Auth, Firestore, Storage
-- OpenAI API
-- Tesseract.js
-- Recharts
-- Lucide React
-- React PDF
-- Netlify Next.js plugin
+- Gross sales combine the three carts. Swiggy commission is 35% and Zomato commission is 45%, with GST already included. Ownly commission is 0%.
+- Cash/UPI closing checks use the opening balance, direct cash/UPI sales, and the optional matching expense breakdown. Marketplace settlements are excluded from those collection balances.
+- Itemized cart expenses take precedence when they exceed the daily close total; otherwise the close total is retained. Allocated central expenses are counted once across carts. Unallocated central expenses appear in consolidated totals and stay outside cart comparisons.
+- Reports show provisional contribution after recorded commission, expenses, and stock consumption. They do not label it operating profit because complete food-cost capture cannot be inferred from partial stock movements.
+- GNIOT and Jagat sales can include optional cash/UPI detail. Their closing balance can be entered as a combined balance with optional closing cash/UPI splits; dashboard payment-mode totals use those splits when provided.
 
-## Commands
+## Firebase setup
 
-Install dependencies:
-
-```bash
-npm install
-```
-
-Run locally:
-
-```bash
-npm run dev
-```
-
-Type-check:
-
-```bash
-npm run typecheck
-```
-
-Lint:
-
-```bash
-npm run lint
-```
-
-Build production:
-
-```bash
-npm run build
-```
-
-Start production build locally:
-
-```bash
-npm run start
-```
-
-## Environment Variables
-
-Create `.env.local` from `.env.example`:
-
-```bash
-cp .env.example .env.local
-```
-
-Paste Firebase values from Firebase Console > Project settings > Your apps > Web app:
+The existing `.env.local` provides the Firebase web configuration. Keep it private. For another environment, define:
 
 ```env
 NEXT_PUBLIC_FIREBASE_API_KEY=
@@ -91,84 +33,28 @@ NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
 NEXT_PUBLIC_FIREBASE_APP_ID=
 ```
 
-Paste OpenAI values:
-
-```env
-OPENAI_API_KEY=
-OPENAI_MODEL=gpt-4o-mini
-```
-
-Never commit `.env.local`.
-
-## Firebase Setup Guide
-
-1. Create a Firebase project at Firebase Console.
-2. Add a Web app and copy the Firebase client config into `.env.local`.
-3. Enable Authentication providers:
-   - Email/Password
-   - Google
-4. Create Firestore Database in production mode.
-5. Create Firebase Storage.
-6. Deploy rules:
+Enable Email/Password and Google sign-in in Firebase Authentication and create Firestore and Storage. Deploy the updated security rules:
 
 ```bash
-firebase login
-firebase use YOUR_PROJECT_ID
 firebase deploy --only firestore:rules,storage
 ```
 
-The app uses these Firestore collections:
+Business records are owner-scoped by authenticated Firebase UID. New collections are `dailyEntries`, `bankAccounts`, `bankTransactions`, `stockItems`, and `stockMovements`; expense detail remains in `expenses`, and audit events are written to `auditLogs`. Receipt files are stored under `receipts/{userId}/...`.
 
-- `profiles`
-- `expenses`
-- `revenues`
-- `inventory`
-- `budgets`
+Do not remove the existing restaurant/order rule blocks when deploying Firestore rules; they protect retained app modules.
 
-Receipt images are stored under:
-
-- `receipts/{userId}/{fileName}`
-
-## Netlify Deployment Steps
-
-1. Push this repository to GitHub/GitLab/Bitbucket.
-2. In Netlify, create a new site from the repository.
-3. Build command:
+## Development and deployment
 
 ```bash
+npm install
+npm run dev
+npm run typecheck
 npm run build
+npm run start
 ```
 
-4. Publish directory:
+Netlify configuration remains in `netlify.toml`; Firebase rules are deployed separately through the Firebase CLI.
 
-```bash
-.next
-```
+## Data migration notes
 
-5. Add all environment variables from `.env.example` in Netlify Site configuration > Environment variables.
-6. Deploy. `netlify.toml` already enables `@netlify/plugin-nextjs` and Node 20.
-
-## Folder Structure
-
-```text
-app/                 Next.js App Router pages, layouts, and API routes
-components/          Reusable UI, dashboard, expense, report, and provider components
-data/                Sample dummy data for demo mode
-firebase/            Firebase client initialization
-hooks/               Client hooks for business data and speech recognition
-lib/                 Shared utilities and AI client wrappers
-services/            Firebase data, profile, and storage services
-types/               Shared TypeScript business types
-utils/               OCR and browser helpers
-public/              PWA manifest, service worker, icons, offline page
-styles/              Reserved for additional global style modules
-firestore.rules      Secure Firestore rules
-storage.rules        Secure Storage rules
-netlify.toml         Netlify deployment config
-```
-
-## Notes
-
-- Without Firebase keys, the app shows demo data and blocks writes.
-- Without `OPENAI_API_KEY`, AI endpoints return useful setup placeholders and basic fallback parsing.
-- The WhatsApp route at `/api/whatsapp/expense` is a Twilio-compatible placeholder. Map incoming numbers to Firebase user IDs before enabling automatic writes in production.
+The replacement does not delete existing Firestore records. Existing daily sessions and older generic expense/revenue records are kept for reference. The new dashboard reads the new dated cart records and itemized expenses; historical figures should be entered or migrated into the new format before using it for complete reporting.

@@ -12,16 +12,11 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("dark");
+  const [theme, setThemeState] = useState<Theme>("light");
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("magneetoz-theme") as Theme | null;
-    if (saved === "light" || saved === "dark") setThemeState(saved);
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("light", theme === "light");
-    document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.classList.add("light");
+    document.documentElement.classList.remove("dark");
     window.localStorage.setItem("magneetoz-theme", theme);
   }, [theme]);
 

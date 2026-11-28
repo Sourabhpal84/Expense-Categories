@@ -11,9 +11,10 @@ export async function ensureUserProfile(user: User, fallbackName?: string) {
   await setDoc(ref, {
     userId: user.uid,
     ownerName: fallbackName || user.displayName || "Founder",
-    businessName: "MAGNEETOZ Business OS",
+    businessName: "MAGNEETOZ",
+    tagline: "Taste of Attraction",
     currency: "INR",
-    theme: "dark",
+    theme: "light",
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });

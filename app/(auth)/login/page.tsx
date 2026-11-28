@@ -36,9 +36,9 @@ function LoginForm() {
   return (
     <Card className="relative w-full max-w-md">
       <CardHeader>
-        <p className="text-sm font-semibold text-primary">MAGNEETOZ Business OS</p>
+        <p className="text-sm font-semibold text-primary">MAGNEETOZ · Taste of Attraction</p>
         <CardTitle className="text-2xl">Welcome back</CardTitle>
-        <CardDescription>Sign in to manage expenses, revenue, budgets, inventory, and AI insights.</CardDescription>
+        <CardDescription>Sign in to manage the Existing, GNIOT College, and Jagat Market carts.</CardDescription>
       </CardHeader>
       <CardContent>
         {!configured ? (

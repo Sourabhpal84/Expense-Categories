@@ -1,166 +1,20 @@
 "use client";
-
 import { FormEvent, useState } from "react";
-import { Boxes, Edit, Plus, Trash2 } from "lucide-react";
-import { useAuth } from "@/components/providers/auth-provider";
+import { Boxes, MoveRight, PackagePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/components/ui/toaster";
-import { useBusinessData } from "@/hooks/use-business-data";
-import { addInventoryItem, deleteInventoryItem, updateInventoryItem } from "@/services/data-service";
-import type { InventoryItem } from "@/types";
-
-export default function InventoryPage() {
-  const { user, configured } = useAuth();
-  const { inventory, demoMode } = useBusinessData();
-  const { toast } = useToast();
-  const [form, setForm] = useState({ name: "", quantity: "", unit: "pcs", lowStockThreshold: "10", restockStatus: "Healthy" as const, unitCost: "", supplier: "" });
-  const [editing, setEditing] = useState<InventoryItem | null>(null);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!user || !configured) return toast({ title: "Demo mode", description: "Connect Firebase to save inventory." });
-    await addInventoryItem({ userId: user.uid, name: form.name, quantity: Number(form.quantity), unit: form.unit, lowStockThreshold: Number(form.lowStockThreshold), restockStatus: form.restockStatus, unitCost: Number(form.unitCost || 0), supplier: form.supplier, lastStockAction: "Stock In", purchaseHistory: [{ date: new Date().toISOString().slice(0, 10), quantity: Number(form.quantity), unitCost: Number(form.unitCost || 0), supplier: form.supplier }] });
-    setForm({ ...form, name: "", quantity: "" });
-    toast({ title: "Inventory item saved" });
-  }
-
-  async function removeItem(id: string) {
-    if (demoMode) return toast({ title: "Demo mode", description: "Connect Firebase to delete inventory." });
-    if (!confirm("Delete this inventory item?")) return;
-    if (!confirm("Final confirmation: this inventory item cannot be recovered.")) return;
-    await deleteInventoryItem(id);
-    toast({ title: "Inventory item deleted" });
-  }
-
-  async function saveEdit() {
-    if (!editing) return;
-    if (demoMode) return toast({ title: "Demo mode", description: "Connect Firebase to edit inventory." });
-    await updateInventoryItem(editing.id, {
-      name: editing.name,
-      quantity: Number(editing.quantity),
-      unit: editing.unit,
-      lowStockThreshold: Number(editing.lowStockThreshold),
-      restockStatus: editing.restockStatus,
-      unitCost: Number(editing.unitCost || 0),
-      supplier: editing.supplier
-    });
-    setEditing(null);
-    toast({ title: "Inventory item updated" });
-  }
-
-  async function adjustStock(item: InventoryItem, direction: "Stock In" | "Stock Out") {
-    const raw = prompt(`${direction} quantity for ${item.name}`);
-    const amount = Number(raw || 0);
-    if (!amount || amount < 0) return;
-    const nextQuantity = direction === "Stock In" ? item.quantity + amount : Math.max(0, item.quantity - amount);
-    await updateInventoryItem(item.id, {
-      quantity: nextQuantity,
-      restockStatus: nextQuantity <= item.lowStockThreshold ? "Restock" : "Healthy",
-      lastStockAction: direction,
-      purchaseHistory: direction === "Stock In" ? [...(item.purchaseHistory || []), { date: new Date().toISOString().slice(0, 10), quantity: amount, unitCost: item.unitCost, supplier: item.supplier }] : item.purchaseHistory
-    });
-    toast({ title: `${direction} saved` });
-  }
-
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><Boxes className="h-5 w-5 text-primary" />Inventory management</CardTitle></CardHeader>
-        <CardContent>
-          <form className="grid gap-4 md:grid-cols-6" onSubmit={submit}>
-            <div className="space-y-2 md:col-span-2"><Label>Item name</Label><Input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required /></div>
-            <div className="space-y-2"><Label>Quantity</Label><Input type="number" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} required /></div>
-            <div className="space-y-2"><Label>Unit</Label><Input value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} /></div>
-            <div className="space-y-2"><Label>Low alert</Label><Input type="number" value={form.lowStockThreshold} onChange={(event) => setForm({ ...form, lowStockThreshold: event.target.value })} /></div>
-            <div className="space-y-2"><Label>Unit cost</Label><Input type="number" value={form.unitCost} onChange={(event) => setForm({ ...form, unitCost: event.target.value })} /></div>
-            <div className="space-y-2 md:col-span-2"><Label>Supplier</Label><Input value={form.supplier} onChange={(event) => setForm({ ...form, supplier: event.target.value })} /></div>
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select value={form.restockStatus} onValueChange={(value) => setForm({ ...form, restockStatus: value as typeof form.restockStatus })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{["Healthy", "Watch", "Restock"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <Button className="md:col-span-4 md:self-end" disabled={demoMode}><Plus className="h-4 w-4" />Add item</Button>
-          </form>
-        </CardContent>
-      </Card>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {inventory.map((item) => (
-          <Card key={item.id}>
-            <CardContent className="p-5">
-              <div className="flex items-start justify-between gap-4">
-                <div><p className="font-medium">{item.name}</p><p className="mt-1 text-sm text-muted-foreground">Supplier: {item.supplier || "Not set"} | Alert: {item.lowStockThreshold} {item.unit}</p></div>
-                <div className="flex items-center gap-1">
-                  <span className="rounded-md bg-white/10 px-2 py-1 text-xs">{item.restockStatus}</span>
-                  <Button size="icon" variant="ghost" className="h-8 w-8" disabled={demoMode} onClick={() => setEditing(item)} aria-label="Edit inventory item">
-                    <Edit className="h-4 w-4" />
-                  </Button>
-                  <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive" disabled={demoMode} onClick={() => removeItem(item.id)} aria-label="Delete inventory item">
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-              <p className="mt-5 text-3xl font-semibold">{item.quantity} <span className="text-base text-muted-foreground">{item.unit}</span></p>
-              <p className="mt-1 text-sm text-muted-foreground">Value: Rs. {Math.round(item.quantity * Number(item.unitCost || 0)).toLocaleString("en-IN")} | Last: {item.lastStockAction || "Adjustment"}</p>
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <Button variant="outline" disabled={demoMode} onClick={() => adjustStock(item, "Stock In")}>Stock in</Button>
-                <Button variant="outline" disabled={demoMode} onClick={() => adjustStock(item, "Stock Out")}>Stock out</Button>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-      {editing ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4">
-          <Card className="w-full max-w-xl">
-            <CardHeader>
-              <CardTitle>Edit inventory item</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2 sm:col-span-2">
-                <Label>Item name</Label>
-                <Input value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Quantity</Label>
-                <Input type="number" value={editing.quantity} onChange={(event) => setEditing({ ...editing, quantity: Number(event.target.value) })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Unit</Label>
-                <Input value={editing.unit} onChange={(event) => setEditing({ ...editing, unit: event.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Low alert</Label>
-                <Input type="number" value={editing.lowStockThreshold} onChange={(event) => setEditing({ ...editing, lowStockThreshold: Number(event.target.value) })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Unit cost</Label>
-                <Input type="number" value={editing.unitCost || 0} onChange={(event) => setEditing({ ...editing, unitCost: Number(event.target.value) })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Supplier</Label>
-                <Input value={editing.supplier || ""} onChange={(event) => setEditing({ ...editing, supplier: event.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Status</Label>
-                <Select value={editing.restockStatus} onValueChange={(value) => setEditing({ ...editing, restockStatus: value as InventoryItem["restockStatus"] })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>{["Healthy", "Watch", "Restock"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
-              <div className="flex justify-end gap-2 sm:col-span-2">
-                <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-                <Button onClick={saveEdit}>Save changes</Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      ) : null}
-    </div>
-  );
-}
+import { useAuth } from "@/components/providers/auth-provider";
+import { useMagneetozData } from "@/hooks/use-magneetoz-data";
+import { addStockPurchase, moveStock } from "@/services/magneetoz-service";
+import { cartLabels, type StockLocation } from "@/types/magneetoz";
+import { currency } from "@/lib/utils";
+const locations:[StockLocation,string][]=[["central","Central kitchen"],["existing",cartLabels.existing],["gniot",cartLabels.gniot],["jagat",cartLabels.jagat]];const today=()=>new Date().toLocaleDateString("en-CA");
+export default function InventoryPage(){const{user,configured}=useAuth();const{stockItems,stockMovements,error}=useMagneetozData();const[form,setForm]=useState({type:"purchase",name:"",from:"central" as StockLocation,to:"existing" as StockLocation,quantity:"",unit:"kg",unitCost:"",lowStockAt:"2",date:today(),description:"",existingShare:"34",gniotShare:"33",jagatShare:"33"});const[message,setMessage]=useState("");
+async function submit(e:FormEvent){e.preventDefault();if(!user||!configured){setMessage("Sign in and connect Firebase to record stock movements.");return;}const quantity=Number(form.quantity);if(!form.name.trim()||quantity<=0){setMessage("Item name and positive quantity are required.");return;}const allocations={existing:Number(form.existingShare),gniot:Number(form.gniotShare),jagat:Number(form.jagatShare)};if((form.type==="consumption"||form.type==="wastage")&&form.from==="central"&&Object.values(allocations).reduce((a,b)=>a+b,0)!==100){setMessage("Central stock cost allocation must add up to 100%.");return;}try{if(form.type==="purchase")await addStockPurchase(user.uid,{name:form.name,location:form.to,quantity,unit:form.unit,unitCost:Number(form.unitCost||0),lowStockAt:Number(form.lowStockAt||0),date:form.date,description:form.description});else await moveStock(user.uid,{name:form.name,from:form.from,to:form.to,quantity,unit:form.unit,lowStockAt:Number(form.lowStockAt||0),type:form.type as "transfer"|"consumption"|"wastage",date:form.date,description:form.description,...((form.type==="consumption"||form.type==="wastage")&&form.from==="central"?{allocations}:{})});setMessage("Stock movement saved.");setForm(x=>({...x,quantity:"",description:""}));}catch(err){setMessage(err instanceof Error?err.message:"Could not save stock movement.");}}
+return <div className="mx-auto max-w-7xl space-y-6 text-slate-900"><header><p className="text-sm font-semibold uppercase tracking-widest text-teal-700">MAGNEETOZ · Stock</p><h1 className="mt-2 text-3xl font-bold">Inventory management</h1><p className="mt-1 text-slate-600">Track central stock and each cart. Transfers change location only and never create a second purchase.</p></header>{!configured&&<p className="rounded bg-amber-50 p-3 text-amber-900">Sign in with Firebase to manage saved inventory.</p>}{error&&<p className="rounded bg-rose-50 p-3 text-rose-700">{error}</p>}
+<Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2 text-slate-900"><PackagePlus className="h-5 w-5 text-teal-700"/>Record stock movement</CardTitle></CardHeader><CardContent><form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><div className="space-y-2"><Label>Movement type</Label><Select value={form.type} onValueChange={type=>setForm(x=>({...x,type}))}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="purchase">Purchase</SelectItem><SelectItem value="transfer">Transfer</SelectItem><SelectItem value="consumption">Consumption</SelectItem><SelectItem value="wastage">Wastage</SelectItem></SelectContent></Select></div><div className="space-y-2"><Label>Item</Label><Input className="bg-white text-slate-900" value={form.name} list="stock-names" onChange={e=>setForm(x=>({...x,name:e.target.value}))} required/><datalist id="stock-names">{Array.from(new Set(stockItems.map(i=>i.name))).map(n=><option key={n} value={n}/>)}</datalist></div><div className="space-y-2"><Label>{form.type==="purchase"?"Stock location":"From location"}</Label><Select value={form.type==="purchase"?form.to:form.from} onValueChange={v=>setForm(x=>form.type==="purchase"?({...x,to:v as StockLocation}):({...x,from:v as StockLocation}))}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{locations.map(([id,label])=><SelectItem value={id} key={id}>{label}</SelectItem>)}</SelectContent></Select></div>{(form.type==="consumption"||form.type==="wastage")&&form.from==="central"&&<div className="grid gap-2 rounded-lg bg-slate-50 p-3 sm:col-span-2 lg:col-span-4"><p className="text-sm font-medium">Allocate central consumption/wastage (%) · total must equal 100%</p><div className="grid grid-cols-3 gap-2">{([["existingShare","Existing"],["gniotShare","GNIOT"],["jagatShare","Jagat"]] as const).map(([key,label])=><div className="space-y-1" key={key}><Label>{label}</Label><Input className="bg-white text-slate-900" type="number" min="0" max="100" value={form[key]} onChange={e=>setForm(x=>({...x,[key]:e.target.value}))}/></div>)}</div></div>}{form.type==="transfer"&&<div className="space-y-2"><Label>To location</Label><Select value={form.to} onValueChange={v=>setForm(x=>({...x,to:v as StockLocation}))}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{locations.filter(([id])=>id!==form.from).map(([id,label])=><SelectItem value={id} key={id}>{label}</SelectItem>)}</SelectContent></Select></div>}<div className="space-y-2"><Label>Quantity</Label><Input className="bg-white text-slate-900" type="number" min="0.01" step="0.001" value={form.quantity} onChange={e=>setForm(x=>({...x,quantity:e.target.value}))}/></div><div className="space-y-2"><Label>Unit</Label><Input className="bg-white text-slate-900" value={form.unit} onChange={e=>setForm(x=>({...x,unit:e.target.value}))}/></div>{form.type==="purchase"&&<div className="space-y-2"><Label>Unit purchase cost</Label><Input className="bg-white text-slate-900" type="number" min="0" step="0.01" value={form.unitCost} onChange={e=>setForm(x=>({...x,unitCost:e.target.value}))}/></div>}<div className="space-y-2"><Label>Low stock alert at</Label><Input className="bg-white text-slate-900" type="number" min="0" step="0.001" value={form.lowStockAt} onChange={e=>setForm(x=>({...x,lowStockAt:e.target.value}))}/></div><div className="space-y-2"><Label>Date</Label><Input className="bg-white text-slate-900" type="date" value={form.date} onChange={e=>setForm(x=>({...x,date:e.target.value}))}/></div><div className="space-y-2 lg:col-span-2"><Label>Description</Label><Input className="bg-white text-slate-900" value={form.description} onChange={e=>setForm(x=>({...x,description:e.target.value}))}/></div><Button type="submit" className="lg:col-span-4"><MoveRight className="h-4 w-4"/>Save movement</Button></form></CardContent></Card>{message&&<p role="status" className="text-sm">{message}</p>}
+<section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{locations.map(([loc,label])=>{const items=stockItems.filter(i=>i.location===loc);return <Card className="border-slate-200 bg-white shadow-sm" key={loc}><CardHeader><CardTitle className="text-base text-slate-900">{label}</CardTitle></CardHeader><CardContent className="space-y-3">{items.map(item=><div key={item.id} className="border-b border-slate-100 pb-3"><div className="flex justify-between gap-2 text-sm"><b>{item.name}</b><span className={item.quantity<=item.lowStockAt?"font-semibold text-rose-700":"text-slate-600"}>{item.quantity} {item.unit}</span></div><p className="text-xs text-slate-500">Alert at {item.lowStockAt} {item.unit} · unit cost {currency(item.unitCost)}</p>{item.quantity<=item.lowStockAt&&<p className="mt-1 text-xs font-semibold text-rose-700">Low stock</p>}</div>)}{items.length===0&&<p className="text-sm text-slate-500">No stock recorded.</p>}</CardContent></Card>})}</section>
+<Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2 text-slate-900"><Boxes className="h-5 w-5 text-teal-700"/>Movement history · closing stock is shown above</CardTitle></CardHeader><CardContent className="overflow-x-auto"><table className="w-full min-w-[750px] text-left text-sm"><thead><tr className="border-b text-slate-500"><th className="p-2">Date</th><th>Item</th><th>Movement</th><th>From / To</th><th>Quantity</th><th>Description</th></tr></thead><tbody>{stockMovements.slice(0,100).map(m=><tr key={m.id} className="border-b border-slate-100"><td className="p-2">{m.date}</td><td>{m.itemName}</td><td>{m.type}</td><td>{m.from?locations.find(([id])=>id===m.from)?.[1]:"—"} {m.to?`→ ${locations.find(([id])=>id===m.to)?.[1]}`:""}</td><td>{m.quantity}</td><td>{m.description}</td></tr>)}</tbody></table>{stockMovements.length===0&&<p className="p-3 text-slate-500">No stock movements recorded.</p>}</CardContent></Card></div>}

@@ -1,11 +1,11 @@
 {
-  "name": "MAGNEETOZ Business OS",
+  "name": "MAGNEETOZ Business Management",
   "short_name": "MAGNEETOZ",
-  "description": "AI-powered business expense, revenue, budget, and inventory management.",
+  "description": "Three-cart business management for MAGNEETOZ.",
   "start_url": "/dashboard",
   "display": "standalone",
-  "background_color": "#05070d",
-  "theme_color": "#05070d",
+  "background_color": "#f8fafc",
+  "theme_color": "#f8fafc",
   "icons": [
     {
       "src": "/icons/icon-192.svg",
