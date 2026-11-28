@@ -1,118 +1,22 @@
 "use client";
-
-import { Edit, Search, Trash2 } from "lucide-react";
-import { ExpenseForm } from "@/components/expenses/expense-form";
+import { FormEvent, useEffect, useState } from "react";
+import { Plus, ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/components/ui/toaster";
-import { useBusinessData } from "@/hooks/use-business-data";
+import { useAuth } from "@/components/providers/auth-provider";
+import { subscribeUserCollection, addExpense } from "@/services/data-service";
+import { uploadReceipt } from "@/services/storage-service";
+import type { Expense, ExpenseCategory } from "@/types";
 import { currency } from "@/lib/utils";
-import { deleteExpense, updateExpense } from "@/services/data-service";
-import { expenseCategories, type Expense, type ExpenseCategory } from "@/types";
-import { useState } from "react";
-
-export default function ExpensesPage() {
-  const { expenses, demoMode } = useBusinessData();
-  const { toast } = useToast();
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("all");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [editing, setEditing] = useState<Expense | null>(null);
-  const filtered = expenses.filter((item) => {
-    const textMatch = `${item.vendor} ${item.category} ${item.notes}`.toLowerCase().includes(search.toLowerCase());
-    const categoryMatch = category === "all" || item.category === category;
-    const fromMatch = !from || item.date >= from;
-    const toMatch = !to || item.date <= to;
-    return textMatch && categoryMatch && fromMatch && toMatch;
-  });
-
-  async function remove(id: string) {
-    if (demoMode) return toast({ title: "Demo mode", description: "Sign in with Firebase to delete records." });
-    if (!confirm("Delete this business expense?")) return;
-    if (!confirm("Final confirmation: this expense cannot be recovered.")) return;
-    await deleteExpense(id);
-    toast({ title: "Expense deleted" });
-  }
-
-  async function saveEdit() {
-    if (!editing) return;
-    if (demoMode) return toast({ title: "Demo mode", description: "Sign in with Firebase to edit records." });
-    await updateExpense(editing.id, {
-      vendor: editing.vendor,
-      amount: Number(editing.amount),
-      category: editing.category,
-      date: editing.date,
-      notes: editing.notes
-    });
-    setEditing(null);
-    toast({ title: "Expense updated" });
-  }
-
-  return (
-    <div className="space-y-6">
-      <ExpenseForm />
-      <Card>
-        <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between sm:space-y-0">
-          <CardTitle>Expense history</CardTitle>
-          <div className="grid w-full gap-2 sm:grid-cols-4">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <Input className="pl-9" placeholder="Search expenses" value={search} onChange={(event) => setSearch(event.target.value)} />
-            <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="all">All categories</SelectItem>{expenseCategories.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
-            </Select>
-            <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-            <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
-          </div>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead className="text-left text-muted-foreground">
-              <tr className="border-b border-white/10">
-                <th className="py-3">Date</th>
-                <th>Vendor</th>
-                <th>Category</th>
-                <th>Notes</th>
-                <th className="text-right">Amount</th>
-                <th className="text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((expense) => (
-                <tr key={expense.id} className="border-b border-white/5">
-                  <td className="py-3 text-muted-foreground">{expense.date}</td>
-                  <td>{expense.vendor}</td>
-                  <td>{expense.category}</td>
-                  <td className="max-w-xs truncate text-muted-foreground">{expense.notes}</td>
-                  <td className="text-right font-medium">{currency(expense.amount)}</td>
-                  <td className="text-right">
-                    <Button size="icon" variant="ghost" aria-label="Edit expense" onClick={() => setEditing(expense)}><Edit className="h-4 w-4" /></Button>
-                    <Button size="icon" variant="ghost" aria-label="Delete expense" onClick={() => remove(expense.id)}><Trash2 className="h-4 w-4" /></Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
-      {editing ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4">
-          <Card className="w-full max-w-xl">
-            <CardHeader><CardTitle>Edit expense</CardTitle></CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2"><Label>Vendor</Label><Input value={editing.vendor} onChange={(event) => setEditing({ ...editing, vendor: event.target.value })} /></div>
-              <div className="space-y-2"><Label>Amount</Label><Input type="number" value={editing.amount} onChange={(event) => setEditing({ ...editing, amount: Number(event.target.value) })} /></div>
-              <div className="space-y-2"><Label>Category</Label><Select value={editing.category} onValueChange={(value) => setEditing({ ...editing, category: value as ExpenseCategory })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{expenseCategories.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div>
-              <div className="space-y-2"><Label>Date</Label><Input type="date" value={editing.date} onChange={(event) => setEditing({ ...editing, date: event.target.value })} /></div>
-              <div className="flex justify-end gap-2 sm:col-span-2"><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button onClick={saveEdit}>Save</Button></div>
-            </CardContent>
-          </Card>
-        </div>
-      ) : null}
-    </div>
-  );
-}
+const today=()=>new Date().toLocaleDateString("en-CA");
+const categories:ExpenseCategory[]=["Raw Materials","Vegetables","Cheese & Dairy","Chicken","Packaging","LPG","Salary","Rent","Electricity","Transportation","Maintenance","Marketing","Miscellaneous"];
+const carts=[ ["existing","Existing Cart"],["gniot","GNIOT College Cart"],["jagat","Jagat Market Cart"],["central","Central"] ];
+export default function ExpensesPage(){const{user,configured}=useAuth();const[expenses,setExpenses]=useState<Expense[]>([]);const[form,setForm]=useState({date:today(),cart:"existing",category:"Raw Materials",amount:"",mode:"cash",description:"",existingShare:"34",gniotShare:"33",jagatShare:"33"});const[receipt,setReceipt]=useState<File|null>(null);const[message,setMessage]=useState("");
+useEffect(()=>{setExpenses([]);if(!user||!configured)return;const uid=user.uid;return subscribeUserCollection<Expense>(uid,"expenses",setExpenses,"date");},[configured,user]);
+async function submit(e:FormEvent){e.preventDefault();if(!user||!configured){setMessage("Sign in and connect Firebase to save expenses.");return;}const amount=Number(form.amount);if(!Number.isFinite(amount)||amount<=0){setMessage("Enter a positive amount.");return;}const allocations={existing:Number(form.existingShare),gniot:Number(form.gniotShare),jagat:Number(form.jagatShare)};if(form.cart==="central"&&(Object.values(allocations).some(value=>value<0||value>100)||Object.values(allocations).reduce((a,b)=>a+b,0)!==100)){setMessage("Central allocations must be between 0 and 100%, and add up to 100%.");return;}try{const receiptUrl=receipt?await uploadReceipt(user.uid,receipt):undefined;await addExpense({userId:user.uid,vendor:form.description||form.category,category:form.category as ExpenseCategory,cart:form.cart as Expense["cart"],...(form.cart==="central"?{allocations}:{}),amount,date:form.date,paidFrom:form.mode==="cash"?"shop_cash":"business_bank_upi",notes:form.description,receiptUrl,createdBy:user.email||user.uid});setForm(x=>({...x,amount:"",description:""}));setReceipt(null);setMessage("Expense record saved.");}catch(err){setMessage(err instanceof Error?err.message:"Could not save expense.");}}
+const recent=expenses.slice(0,50);return <div className="mx-auto max-w-6xl space-y-6 text-slate-900"><header><p className="text-sm font-semibold uppercase tracking-widest text-teal-700">MAGNEETOZ · Costs</p><h1 className="mt-2 text-3xl font-bold">Expense management</h1><p className="mt-1 text-slate-600">Record itemized costs by cart or centrally. Daily close expense totals remain the reconciliation control.</p></header>{!configured&&<p className="rounded bg-amber-50 p-3 text-amber-900">Sign in with Firebase to save and view business expenses.</p>}
+<Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2 text-slate-900"><ReceiptText className="h-5 w-5 text-teal-700"/>Add expense</CardTitle></CardHeader><CardContent><form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><div className="space-y-2"><Label>Date</Label><Input className="bg-white text-slate-900" type="date" value={form.date} onChange={e=>setForm(x=>({...x,date:e.target.value}))}/></div><div className="space-y-2"><Label>Cart / location</Label><Select value={form.cart} onValueChange={cart=>setForm(x=>({...x,cart}))}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{carts.map(([id,label])=><SelectItem key={id} value={id}>{label}</SelectItem>)}</SelectContent></Select></div>{form.cart==="central"&&<div className="grid gap-2 rounded-lg bg-slate-50 p-3 sm:col-span-2 lg:col-span-3"><p className="text-sm font-medium">Allocate central cost (%) · total must equal 100%</p><div className="grid grid-cols-3 gap-2">{([["existingShare","Existing"],["gniotShare","GNIOT"],["jagatShare","Jagat"]] as const).map(([key,label])=><div className="space-y-1" key={key}><Label>{label}</Label><Input className="bg-white text-slate-900" type="number" min="0" max="100" value={form[key]} onChange={e=>setForm(x=>({...x,[key]:e.target.value}))}/></div>)}</div></div>}<div className="space-y-2"><Label>Category</Label><Select value={form.category} onValueChange={category=>setForm(x=>({...x,category}))}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{categories.map(cat=><SelectItem key={cat} value={cat}>{cat}</SelectItem>)}</SelectContent></Select></div><div className="space-y-2"><Label>Amount</Label><Input className="bg-white text-slate-900" type="number" min="0.01" step="0.01" value={form.amount} onChange={e=>setForm(x=>({...x,amount:e.target.value}))}/></div><div className="space-y-2"><Label>Payment mode</Label><Select value={form.mode} onValueChange={mode=>setForm(x=>({...x,mode}))}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="cash">Cash</SelectItem><SelectItem value="upi">UPI</SelectItem><SelectItem value="bank">Bank</SelectItem></SelectContent></Select></div><div className="space-y-2"><Label>Description / supplier</Label><Input className="bg-white text-slate-900" value={form.description} onChange={e=>setForm(x=>({...x,description:e.target.value}))}/></div><div className="space-y-2"><Label>Receipt (optional)</Label><Input className="bg-white text-slate-900" type="file" accept="image/*,application/pdf" onChange={e=>setReceipt(e.target.files?.[0]||null)}/></div><Button type="submit" className="sm:col-span-2 lg:col-span-3"><Plus className="h-4 w-4"/>Save expense</Button></form></CardContent></Card>{message&&<p role="status" className="text-sm">{message}</p>}
+<Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle className="text-slate-900">Recent expenses · {currency(recent.reduce((s,x)=>s+x.amount,0))}</CardTitle></CardHeader><CardContent className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-sm"><thead><tr className="border-b text-slate-500"><th className="p-2">Date</th><th>Cart</th><th>Category</th><th>Description</th><th>Payment</th><th className="text-right">Amount</th></tr></thead><tbody>{recent.map(x=><tr key={x.id} className="border-b border-slate-100"><td className="p-2">{x.date}</td><td>{carts.find(([id])=>id===x.cart)?.[1]||"—"}</td><td>{x.category}</td><td>{x.notes||x.vendor}</td><td>{x.paidFrom==="shop_cash"?"Cash":"UPI / Bank"}</td><td className="text-right">{currency(x.amount)}</td></tr>)}</tbody></table>{recent.length===0&&<p className="p-3 text-slate-500">No expenses have been recorded.</p>}</CardContent></Card></div>}

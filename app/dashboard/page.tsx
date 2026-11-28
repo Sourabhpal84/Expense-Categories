@@ -1,88 +1,25 @@
 "use client";
-
-import { AlertTriangle, Boxes, CircleDollarSign, ClipboardList, Star, TrendingUp, Users, Wallet } from "lucide-react";
-import { AiInsightsCard } from "@/components/dashboard/ai-insights-card";
-import { CategoryChart, ProfitTrendChart, RevenueExpenseChart, WeeklyPerformanceChart } from "@/components/dashboard/charts";
-import { MetricCard } from "@/components/dashboard/metric-card";
+import Link from "next/link";
+import { ArrowRight, Banknote, CircleDollarSign, Landmark, Plus, ReceiptText, Store } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { useBusinessData } from "@/hooks/use-business-data";
-import { currency, percent } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { useMagneetozData } from "@/hooks/use-magneetoz-data";
+import { bankLabels, cartIds, cartLabels, cartConsumedCost, cartExpensesForDate, entryCommission, entrySales, expensesForPeriod, type DailyEntry } from "@/types/magneetoz";
+import { currency } from "@/lib/utils";
 
+const today=()=>new Date().toLocaleDateString("en-CA"); const month=()=>today().slice(0,7);
+function CardMetric({label,value,detail,icon:Icon}:{label:string;value:string;detail:string;icon:typeof Store}) { return <Card className="border-slate-200 bg-white shadow-sm"><CardContent className="flex items-start justify-between p-5"><div><p className="text-sm text-slate-600">{label}</p><p className="mt-2 text-2xl font-bold text-slate-900">{value}</p><p className="mt-1 text-xs text-slate-500">{detail}</p></div><Icon className="h-5 w-5 text-teal-700"/></CardContent></Card>; }
+function bankBalance(bankId:string,accounts:ReturnType<typeof useMagneetozData>["accounts"],transactions:ReturnType<typeof useMagneetozData>["bankTransactions"]) { const account=accounts.find((x)=>x.bankId===bankId); return (account?.openingBalance||0)+transactions.filter((x)=>x.bankId===bankId).reduce((sum,x)=>sum+(x.type==="deposit"||x.type==="transfer_in"?x.amount:-x.amount),0); }
 export default function DashboardPage() {
-  const { expenses, revenues, inventory, budgets, customers, notifications, metrics, demoMode } = useBusinessData();
-
-  return (
-    <div className="space-y-6">
-      {demoMode ? (
-        <div className="rounded-md border border-primary/30 bg-primary/10 p-3 text-sm text-primary">
-          Demo data is showing until Firebase credentials are added and you sign in.
-        </div>
-      ) : null}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Today's revenue" value={currency(metrics.todayRevenue)} helper="Delivered net orders only" icon={CircleDollarSign} tone="accent" />
-        <MetricCard label="Today's expenses" value={currency(metrics.todayExpenses)} helper="Live expense entries" icon={Wallet} />
-        <MetricCard label="Today's profit" value={currency(metrics.todayProfit)} helper="Revenue minus expenses" icon={TrendingUp} tone="accent" />
-        <MetricCard label="Inventory value" value={currency(metrics.inventoryValue)} helper={`${metrics.lowStock.length} low stock alerts`} icon={Boxes} tone="warning" />
-        <MetricCard label="Monthly revenue" value={currency(metrics.monthlyRevenue)} helper="Current month" icon={CircleDollarSign} tone="accent" />
-        <MetricCard label="Monthly expenses" value={currency(metrics.monthlyExpenses)} helper="Current month" icon={Wallet} />
-        <MetricCard label="Monthly profit" value={currency(metrics.monthlyProfit)} helper={percent(metrics.growth)} icon={TrendingUp} tone="accent" />
-        <MetricCard label="Repeat customers" value={String(customers.filter((item) => item.totalOrders > 1).length)} helper={`${customers.length} customers tracked`} icon={Users} />
-        <MetricCard label="Total orders" value={String(metrics.totalOrders)} helper={`${metrics.deliveredOrders} delivered`} icon={ClipboardList} />
-        <MetricCard label="Pending orders" value={String(metrics.pendingOrders)} helper={`${metrics.cancelledOrders} cancelled/lost`} icon={AlertTriangle} tone="warning" />
-        <MetricCard label="Satisfaction score" value={`${metrics.satisfactionScore}%`} helper={`${metrics.feedbackAverage.toFixed(1)} average rating`} icon={Star} tone="accent" />
-        <MetricCard label="COD pending" value={currency(metrics.codPendingCollection)} helper="Not counted as net revenue" icon={Wallet} tone="warning" />
-      </section>
-      {notifications.length ? (
-        <section className="grid gap-3 md:grid-cols-3">
-          {notifications.slice(0, 3).map((item) => (
-            <Card key={item.id} className="border-amber-400/25 bg-amber-400/10">
-              <CardContent className="p-4"><p className="text-sm font-semibold">{item.title}</p><p className="mt-1 text-xs text-muted-foreground">{item.detail}</p></CardContent>
-            </Card>
-          ))}
-        </section>
-      ) : null}
-      <section className="grid gap-6 xl:grid-cols-[1.3fr_.7fr]">
-        <RevenueExpenseChart expenses={expenses} revenues={revenues} />
-        <CategoryChart expenses={expenses} />
-      </section>
-      <section className="grid gap-6 xl:grid-cols-2">
-        <ProfitTrendChart expenses={expenses} revenues={revenues} />
-        <WeeklyPerformanceChart expenses={expenses} revenues={revenues} />
-      </section>
-      <section className="grid gap-6 xl:grid-cols-[1fr_.8fr]">
-        <AiInsightsCard expenses={expenses} revenues={revenues} inventory={inventory} budgets={budgets} />
-        <Card>
-          <CardHeader>
-            <CardTitle>Budget and inventory status</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            {budgets.map((budget) => {
-              const usage = Math.min(100, (budget.spent / budget.limit) * 100);
-              return (
-                <div key={budget.id}>
-                  <div className="mb-2 flex justify-between text-sm">
-                    <span>{budget.category}</span>
-                    <span className="text-muted-foreground">{currency(budget.spent)} / {currency(budget.limit)}</span>
-                  </div>
-                  <Progress value={usage} />
-                </div>
-              );
-            })}
-            <div className="rounded-md bg-white/[0.05] p-4">
-              <p className="text-sm font-medium">Inventory alerts</p>
-              <div className="mt-3 space-y-2">
-                {metrics.lowStock.map((item) => (
-                  <div key={item.id} className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">{item.name}</span>
-                    <span className="text-amber-300">{item.quantity} {item.unit}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </section>
-    </div>
-  );
+  const {entries,accounts,bankTransactions,stockMovements,expenses:expenseRecords,configured,error}=useMagneetozData(); const day=today(); const thisMonth=month(); const todays=entries.filter((x)=>x.date===day); const monthly=entries.filter((x)=>x.date.startsWith(thisMonth));
+  const sales=(items:DailyEntry[])=>items.reduce((s,x)=>s+entrySales(x),0); const commissions=(items:DailyEntry[])=>items.reduce((s,x)=>s+entryCommission(x),0);const todayExpenses=expensesForPeriod(entries,expenseRecords,d=>d===day);const monthlyExpenses=expensesForPeriod(entries,expenseRecords,d=>d.startsWith(thisMonth));
+  const totalBank=Object.keys(bankLabels).reduce((sum,id)=>sum+bankBalance(id,accounts,bankTransactions),0);
+  const cash=todays.reduce((s,x)=>s+x.existing.closingCash+x.gniot.closingCash+x.jagat.closingCash,0); const upi=todays.reduce((s,x)=>s+x.existing.closingUpi+x.gniot.closingUpi+x.jagat.closingUpi,0);
+  const consumedCost=(rows:typeof stockMovements)=>rows.filter(x=>x.type==="consumption"||x.type==="wastage").reduce((sum,x)=>sum+x.quantity*x.unitCost,0); const todayFoodCost=consumedCost(stockMovements.filter(x=>x.date===day));const monthlyFoodCost=consumedCost(stockMovements.filter(x=>x.date.startsWith(thisMonth))); const cartContribution=(cart:"existing"|"gniot"|"jagat")=>todays.reduce((sum,x)=>sum+(cart==="existing"?x.existing.cashSales+x.existing.upiSales+x.existing.ownlySales+x.existing.swiggySales+x.existing.zomatoSales-entryCommission(x):x[cart].sales)-cartExpensesForDate(x,expenseRecords,day,cart),0)-cartConsumedCost(stockMovements,day,cart);
+  return <div className="mx-auto max-w-7xl space-y-7 text-slate-900"><header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-semibold uppercase tracking-widest text-teal-700">MAGNEETOZ · Taste of Attraction</p><h1 className="mt-2 text-3xl font-bold">Owner dashboard</h1><p className="mt-1 text-slate-600">Cart activity and balances from saved business records.</p></div><Link href="/dashboard/daily-entry"><Button><Plus className="h-4 w-4"/>New daily entry</Button></Link></header>
+    {!configured&&<div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900">Sign in and connect Firebase to view live business records. No demonstration financial figures are shown.</div>}{error&&<div className="rounded-lg bg-rose-50 p-3 text-rose-700">{error}</div>}
+    <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><CardMetric label="Today's gross sales" value={currency(sales(todays))} detail="All three carts" icon={CircleDollarSign}/><CardMetric label="Today's expenses" value={currency(todayExpenses)} detail="Itemized records or daily close totals" icon={ReceiptText}/><CardMetric label="Provisional contribution" value={currency(sales(todays)-commissions(todays)-todayExpenses-todayFoodCost)} detail={`Includes ${currency(todayFoodCost)} recorded consumption/wastage; provisional`} icon={Banknote}/><CardMetric label="Total bank balance" value={currency(totalBank)} detail="Kotak + Indian Bank + SBI" icon={Landmark}/><CardMetric label="Monthly revenue" value={currency(sales(monthly))} detail={thisMonth} icon={CircleDollarSign}/><CardMetric label="Monthly expenses" value={currency(monthlyExpenses)} detail={thisMonth} icon={ReceiptText}/><CardMetric label="Monthly food cost" value={currency(monthlyFoodCost)} detail="Recorded inventory consumption" icon={ReceiptText}/><CardMetric label="Reported cash balance" value={currency(cash)} detail="Includes optional GNIOT/Jagat close splits" icon={Banknote}/><CardMetric label="Reported UPI balance" value={currency(upi)} detail="Enter optional GNIOT/Jagat close splits for completeness" icon={Landmark}/></section>
+    <section className="grid gap-5 lg:grid-cols-3">{cartIds.map((cart)=>{const amount=cartContribution(cart);return <Card key={cart} className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2 text-slate-900"><Store className="h-4 w-4 text-teal-700"/>{cartLabels[cart]}</CardTitle></CardHeader><CardContent><p className="text-sm text-slate-500">Sales today</p><p className="text-2xl font-bold">{currency(todays.reduce((sum,x)=>sum+(cart==="existing"?x.existing.cashSales+x.existing.upiSales+x.existing.ownlySales+x.existing.swiggySales+x.existing.zomatoSales:x[cart].sales),0))}</p><p className="mt-3 text-sm text-slate-600">Provisional contribution after entered operating expenses: <b>{currency(amount)}</b></p><p className="mt-1 text-xs text-slate-500">Food cost data is required for actual operating profit.</p></CardContent></Card>;})}</section>
+    <section className="grid gap-5 lg:grid-cols-[1fr_1fr]"><Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle className="text-slate-900">Bank balances</CardTitle></CardHeader><CardContent className="space-y-3">{Object.entries(bankLabels).map(([id,label])=><div key={id} className="flex justify-between border-b border-slate-100 pb-3 text-sm"><span>{label}</span><b>{currency(bankBalance(id,accounts,bankTransactions))}</b></div>)}<Link className="inline-flex items-center gap-2 pt-2 text-sm font-medium text-teal-800" href="/dashboard/bank-accounts">Manage bank accounts <ArrowRight className="h-4 w-4"/></Link></CardContent></Card><Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle className="text-slate-900">Cart-wise comparison</CardTitle></CardHeader><CardContent className="space-y-4">{cartIds.map((cart)=>{const value=cartContribution(cart); const max=Math.max(1,...cartIds.map(cartContribution));return <div key={cart}><div className="mb-1 flex justify-between text-sm"><span>{cartLabels[cart]}</span><b>{currency(value)}</b></div><div className="h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-teal-600" style={{width:`${Math.max(0,Math.min(100,value/max*100))}%`}}/></div></div>})}<p className="text-xs text-slate-500">Includes recorded stock consumption costs; final profit still requires complete cost entry.</p></CardContent></Card></section>
+  </div>;
 }

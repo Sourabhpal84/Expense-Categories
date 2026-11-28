@@ -6,8 +6,8 @@ import { PwaRegister } from "@/components/pwa-register";
 import { Toaster } from "@/components/ui/toaster";
 
 export const metadata: Metadata = {
-  title: "MAGNEETOZ Business OS",
-  description: "AI-powered business expense, revenue, budget, and inventory management.",
+  title: "MAGNEETOZ Business Management",
+  description: "Three-cart business management for MAGNEETOZ.",
   manifest: "/manifest.json",
   icons: {
     icon: "/icons/icon-192.svg",
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#05070d",
+  themeColor: "#f8fafc",
   width: "device-width",
   initialScale: 1
 };

@@ -34,9 +34,9 @@ export default function SignupPage() {
   return (
     <Card className="relative w-full max-w-md">
       <CardHeader>
-        <p className="text-sm font-semibold text-primary">MAGNEETOZ Business OS</p>
+        <p className="text-sm font-semibold text-primary">MAGNEETOZ · Taste of Attraction</p>
         <CardTitle className="text-2xl">Create your workspace</CardTitle>
-        <CardDescription>Start tracking your business finances with AI support.</CardDescription>
+        <CardDescription>Create an account to manage your three-cart business records.</CardDescription>
       </CardHeader>
       <CardContent>
         <form className="space-y-4" onSubmit={handleSubmit}>

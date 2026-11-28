@@ -20,7 +20,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="min-h-screen lg:pl-72">
+    <div className="min-h-screen bg-slate-50 lg:pl-64">
       <Sidebar mobileOpen={mobileMenuOpen} onMobileClose={() => setMobileMenuOpen(false)} />
       <Topbar onMenuClick={() => setMobileMenuOpen(true)} />
       <main className="px-4 py-6 lg:px-8">{children}</main>

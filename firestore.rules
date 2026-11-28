@@ -552,6 +552,58 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /dailyEntries/{documentId} {
+      allow read: if owns(resource.data.userId);
+      allow create: if owns(request.resource.data.userId)
+        && documentId == request.auth.uid + "_" + request.resource.data.date
+        && request.resource.data.date is string
+        && request.resource.data.existing is map
+        && request.resource.data.gniot is map
+        && request.resource.data.jagat is map;
+      allow update: if owns(resource.data.userId)
+        && owns(request.resource.data.userId)
+        && documentId == request.auth.uid + "_" + request.resource.data.date
+        && request.resource.data.date == resource.data.date;
+      allow delete: if false;
+    }
+
+    match /bankAccounts/{documentId} {
+      allow read: if owns(resource.data.userId);
+      allow create, update: if owns(request.resource.data.userId)
+        && documentId == request.auth.uid + "_" + request.resource.data.bankId
+        && request.resource.data.openingBalance is number
+        && request.resource.data.openingBalance >= 0;
+      allow delete: if false;
+    }
+
+    match /bankTransactions/{documentId} {
+      allow read: if owns(resource.data.userId);
+      allow create: if owns(request.resource.data.userId)
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.date is string
+        && request.resource.data.type in ["deposit", "withdrawal", "transfer_in", "transfer_out"];
+      allow update, delete: if false;
+    }
+
+    match /stockItems/{documentId} {
+      allow read: if owns(resource.data.userId);
+      allow create, update: if owns(request.resource.data.userId)
+        && request.resource.data.quantity is number
+        && request.resource.data.quantity >= 0
+        && request.resource.data.location in ["central", "existing", "gniot", "jagat"];
+      allow delete: if false;
+    }
+
+    match /stockMovements/{documentId} {
+      allow read: if owns(resource.data.userId);
+      allow create: if owns(request.resource.data.userId)
+        && request.resource.data.quantity is number
+        && request.resource.data.quantity > 0
+        && request.resource.data.type in ["purchase", "transfer", "consumption", "wastage"];
+      allow update, delete: if false;
+    }
+
     match /expenses/{documentId} {
       allow read: if owns(resource.data.userId);
       allow create: if owns(request.resource.data.userId);
@@ -641,6 +693,3 @@ service cloud.firestore {
     }
   }
 }
-
-
-any thibg and be done where everything are clear and perfect 

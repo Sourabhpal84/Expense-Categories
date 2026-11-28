@@ -1,4 +1,10 @@
 export type ExpenseCategory =
+  | "Raw Materials"
+  | "Chicken"
+  | "LPG"
+  | "Transportation"
+  | "Maintenance"
+  | "Miscellaneous"
   | "Ingredients"
   | "Cheese & Dairy"
   | "Vegetables"
@@ -89,6 +95,8 @@ export type Expense = {
   id: string;
   userId: string;
   vendor: string;
+  cart?: "existing" | "gniot" | "jagat" | "central";
+  allocations?: Partial<Record<"existing" | "gniot" | "jagat", number>>;
   amount: number;
   category: ExpenseCategory;
   date: string;
@@ -293,6 +301,7 @@ export type BusinessProfile = {
   userId: string;
   ownerName: string;
   businessName: string;
+  tagline?: string;
   currency: string;
   theme: "dark" | "light";
 };

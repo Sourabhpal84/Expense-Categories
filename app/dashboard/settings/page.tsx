@@ -1,48 +1,11 @@
 "use client";
-
 import { FormEvent, useState } from "react";
 import { Save } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
-import { useTheme } from "@/components/providers/theme-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toaster";
 import { updateBusinessProfile } from "@/services/profile-service";
-
-export default function SettingsPage() {
-  const { user, configured } = useAuth();
-  const { theme, toggleTheme } = useTheme();
-  const { toast } = useToast();
-  const [form, setForm] = useState({ ownerName: user?.displayName || "", businessName: "MAGNEETOZ Business OS", currency: "INR" });
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!user || !configured) return toast({ title: "Demo mode", description: "Connect Firebase to save settings." });
-    await updateBusinessProfile(user.uid, { ...form, theme });
-    toast({ title: "Settings saved" });
-  }
-
-  return (
-    <Card className="max-w-2xl">
-      <CardHeader>
-        <CardTitle>Workspace settings</CardTitle>
-        <CardDescription>Profile, business identity, currency, and theme preferences.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form className="space-y-4" onSubmit={submit}>
-          <div className="space-y-2"><Label>Owner name</Label><Input value={form.ownerName} onChange={(event) => setForm({ ...form, ownerName: event.target.value })} /></div>
-          <div className="space-y-2"><Label>Business name</Label><Input value={form.businessName} onChange={(event) => setForm({ ...form, businessName: event.target.value })} /></div>
-          <div className="space-y-2"><Label>Currency</Label><Input value={form.currency} onChange={(event) => setForm({ ...form, currency: event.target.value.toUpperCase() })} /></div>
-          <div className="flex items-center justify-between rounded-md border border-white/10 p-3">
-            <div><p className="text-sm font-medium">Light mode</p><p className="text-sm text-muted-foreground">Dark mode is the default SaaS experience.</p></div>
-            <Switch checked={theme === "light"} onCheckedChange={toggleTheme} />
-          </div>
-          <Button><Save className="h-4 w-4" />Save settings</Button>
-        </form>
-      </CardContent>
-    </Card>
-  );
-}
+export default function SettingsPage(){const{user,configured}=useAuth();const{toast}=useToast();const[form,setForm]=useState({ownerName:user?.displayName||"",businessName:"MAGNEETOZ",tagline:"Taste of Attraction",currency:"INR"});async function submit(e:FormEvent){e.preventDefault();if(!user||!configured)return toast({title:"Sign in required",description:"Connect Firebase to save settings."});try{await updateBusinessProfile(user.uid,{...form,theme:"light"});toast({title:"Settings saved"});}catch(err){toast({title:"Could not save settings",description:err instanceof Error?err.message:"Please try again."});}}return <div className="mx-auto max-w-3xl space-y-6 text-slate-900"><header><p className="text-sm font-semibold uppercase tracking-widest text-teal-700">MAGNEETOZ · Workspace</p><h1 className="mt-2 text-3xl font-bold">Settings</h1><p className="mt-1 text-slate-600">Business identity and owner profile.</p></header><Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle className="text-slate-900">Business profile</CardTitle><CardDescription>Financial records remain associated with the signed-in account.</CardDescription></CardHeader><CardContent><form className="space-y-4" onSubmit={submit}><div className="space-y-2"><Label>Owner name</Label><Input className="bg-white text-slate-900" value={form.ownerName} onChange={e=>setForm(x=>({...x,ownerName:e.target.value}))}/></div><div className="space-y-2"><Label>Business name</Label><Input className="bg-white text-slate-900" value={form.businessName} onChange={e=>setForm(x=>({...x,businessName:e.target.value}))}/></div><div className="space-y-2"><Label>Tagline</Label><Input className="bg-white text-slate-900" value={form.tagline} onChange={e=>setForm(x=>({...x,tagline:e.target.value}))}/></div><div className="space-y-2"><Label>Currency code</Label><Input className="bg-white text-slate-900" value={form.currency} onChange={e=>setForm(x=>({...x,currency:e.target.value.toUpperCase()}))}/></div><Button type="submit"><Save className="h-4 w-4"/>Save settings</Button></form></CardContent></Card></div>}
