@@ -609,7 +609,7 @@ service cloud.firestore {
       allow create: if owns(request.resource.data.userId)
         && request.resource.data.quantity is number
         && request.resource.data.quantity > 0
-        && request.resource.data.type in ["purchase", "transfer", "consumption", "wastage"];
+        && request.resource.data.type in ["opening", "purchase", "transfer", "consumption", "wastage"];
       allow update, delete: if false;
     }
 
