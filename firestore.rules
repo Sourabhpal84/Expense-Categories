@@ -553,7 +553,12 @@ service cloud.firestore {
     }
 
     match /dailyEntries/{documentId} {
-      allow read: if owns(resource.data.userId);
+      // Transactions read the deterministic document before creating it. Grant
+      // get access to the caller's own date-keyed path even when it does not
+      // exist yet; list queries remain restricted to documents they own.
+      allow get: if (signedIn() && documentId.matches("^" + request.auth.uid + "_[0-9]{4}-[0-9]{2}-[0-9]{2}$"))
+        || owns(resource.data.userId);
+      allow list: if owns(resource.data.userId);
       allow create: if owns(request.resource.data.userId)
         && documentId == request.auth.uid + "_" + request.resource.data.date
         && request.resource.data.date is string
@@ -568,7 +573,9 @@ service cloud.firestore {
     }
 
     match /bankAccounts/{documentId} {
-      allow read: if owns(resource.data.userId);
+      allow get: if (signedIn() && documentId.matches("^" + request.auth.uid + "_(kotak|indian|sbi)$"))
+        || owns(resource.data.userId);
+      allow list: if owns(resource.data.userId);
       allow create, update: if owns(request.resource.data.userId)
         && documentId == request.auth.uid + "_" + request.resource.data.bankId
         && request.resource.data.openingBalance is number
@@ -587,7 +594,9 @@ service cloud.firestore {
     }
 
     match /stockItems/{documentId} {
-      allow read: if owns(resource.data.userId);
+      allow get: if (signedIn() && documentId.matches("^" + request.auth.uid + "_[a-z0-9-]+_(central|existing|gniot|jagat)$"))
+        || owns(resource.data.userId);
+      allow list: if owns(resource.data.userId);
       allow create, update: if owns(request.resource.data.userId)
         && request.resource.data.quantity is number
         && request.resource.data.quantity >= 0
@@ -600,7 +609,7 @@ service cloud.firestore {
       allow create: if owns(request.resource.data.userId)
         && request.resource.data.quantity is number
         && request.resource.data.quantity > 0
-        && request.resource.data.type in ["purchase", "transfer", "consumption", "wastage"];
+        && request.resource.data.type in ["opening", "purchase", "transfer", "consumption", "wastage"];
       allow update, delete: if false;
     }
 

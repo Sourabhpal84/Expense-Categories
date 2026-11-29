@@ -108,6 +108,8 @@ export type Expense = {
   updatedAt: string;
   createdBy?: string;
   updatedBy?: string;
+  sourceType?: "stock_purchase";
+  stockMovementId?: string;
 };
 
 export type FinanceAccount = "shop_cash" | "business_bank_upi" | "owner_personal_upi" | "unknown";

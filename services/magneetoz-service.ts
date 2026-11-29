@@ -1,8 +1,10 @@
-import { collection, doc, onSnapshot, query, serverTimestamp, where, writeBatch, runTransaction } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, serverTimestamp, where, writeBatch, runTransaction, type DocumentSnapshot } from "firebase/firestore";
 import { db } from "@/firebase/config";
-import type { BankAccount, BankId, BankTransaction, DailyEntry, StockItem, StockLocation, StockMovement } from "@/types/magneetoz";
+import type { Expense, FinanceAccount } from "@/types";
+import { rawMaterialById, toBaseQuantity, type BankAccount, type BankId, type BankTransaction, type CartId, type DailyEntry, type RawMaterialId, type StockItem, type StockLocation, type StockMovement } from "@/types/magneetoz";
 
 function database() { if (!db) throw new Error("Firebase is not configured. Sign in after adding Firebase credentials."); return db; }
+function databaseRefOrThrow() { return database(); }
 const stamp = () => new Date().toISOString();
 export const dailyEntryId = (userId: string, date: string) => `${userId}_${date}`;
 
@@ -52,12 +54,77 @@ export async function recordBankMovement(userId: string, bankId: BankId, date: s
   await batch.commit();
 }
 const slug=(value:string)=>value.toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"");
-export async function addStockPurchase(userId:string,input:{name:string;location:StockLocation;quantity:number;unit:string;unitCost:number;lowStockAt:number;date:string;description:string}){
-  if(input.quantity<=0||input.unitCost<0)throw new Error("Enter a positive quantity and valid cost.");const databaseRef=database();const id=`${userId}_${slug(input.name)}_${input.location}`;const itemRef=doc(databaseRef,"stockItems",id);const movementRef=doc(collection(databaseRef,"stockMovements"));
-  await runTransaction(databaseRef,async tx=>{const snap=await tx.get(itemRef);const existing=snap.exists()?snap.data() as StockItem:undefined;if(existing&&existing.unit!==input.unit)throw new Error(`This item uses ${existing.unit}; keep the same unit.`);const nextQty=(existing?.quantity||0)+input.quantity;const averageCost=nextQty?(((existing?.quantity||0)*(existing?.unitCost||0)+input.quantity*input.unitCost)/nextQty):input.unitCost;tx.set(itemRef,{id,userId,name:input.name.trim(),location:input.location,quantity:nextQty,unit:input.unit,lowStockAt:input.lowStockAt,unitCost:averageCost,updatedAt:stamp()});tx.set(movementRef,{userId,date:input.date,itemName:input.name.trim(),type:"purchase",to:input.location,quantity:input.quantity,unitCost:input.unitCost,description:input.description,createdAt:stamp(),serverCreatedAt:serverTimestamp()});});
+export const rawMaterialStockId=(userId:string,itemId:RawMaterialId,location:StockLocation)=>`${userId}_${slug(rawMaterialById[itemId].name)}_${location}`;
+function normalizedLegacyStock(stock:StockItem,itemId:RawMaterialId){
+  const item=rawMaterialById[itemId];const unit=item.units.find(candidate=>candidate.label===stock.unit);
+  if(!unit)throw new Error(`${item.name} has old stock recorded in ${stock.unit}. Reconcile that balance before using ${item.baseUnit}.`);
+  return {quantity:stock.quantity*unit.factor,unitCost:unit.factor?stock.unitCost/unit.factor:0};
 }
-export async function moveStock(userId:string,input:{name:string;from:StockLocation;to:StockLocation;quantity:number;unit:string;lowStockAt:number;type:"transfer"|"consumption"|"wastage";date:string;description:string;allocations?:Partial<Record<"existing"|"gniot"|"jagat",number>>}){
-  if(input.quantity<=0)throw new Error("Quantity must be positive.");if(input.type==="transfer"&&input.from===input.to)throw new Error("Choose a different destination.");if((input.type==="consumption"||input.type==="wastage")&&input.from==="central"&&input.allocations&&Object.values(input.allocations).reduce((a,b)=>a+(b||0),0)!==100)throw new Error("Central stock cost allocations must add up to 100%.");const dbRef=database();const fromRef=doc(dbRef,"stockItems",`${userId}_${slug(input.name)}_${input.from}`);const toRef=doc(dbRef,"stockItems",`${userId}_${slug(input.name)}_${input.to}`);const movementRef=doc(collection(dbRef,"stockMovements"));
-  await runTransaction(dbRef,async tx=>{const source=await tx.get(fromRef);if(!source.exists())throw new Error("Source stock item was not found.");const item=source.data() as StockItem;if(item.quantity<input.quantity)throw new Error("Not enough stock at the selected location.");if(input.type==="transfer"){const dest=await tx.get(toRef);const destItem=dest.exists()?dest.data() as StockItem:undefined;if(destItem&&destItem.unit!==item.unit)throw new Error(`Destination item uses ${destItem.unit}; keep the same unit.`);const destQuantity=destItem?.quantity||0;const averageCost=((destQuantity*(destItem?.unitCost??item.unitCost)+input.quantity*item.unitCost)/(destQuantity+input.quantity));tx.update(fromRef,{quantity:item.quantity-input.quantity,updatedAt:stamp()});tx.set(toRef,{id:toRef.id,userId,name:item.name,location:input.to,quantity:destQuantity+input.quantity,unit:destItem?.unit||item.unit,lowStockAt:destItem?.lowStockAt??input.lowStockAt,unitCost:averageCost,updatedAt:stamp()});}else tx.update(fromRef,{quantity:item.quantity-input.quantity,updatedAt:stamp()});tx.set(movementRef,{userId,date:input.date,itemName:item.name,type:input.type,from:input.from,...(input.type==="transfer"?{to:input.to}:{}),...(input.allocations?{allocations:input.allocations}:{}),quantity:input.quantity,unitCost:item.unitCost,description:input.description,createdAt:stamp(),serverCreatedAt:serverTimestamp()});});
+export type RawMaterialDailyRow={itemId:RawMaterialId;unit:string;openingQuantity?:number;purchaseQuantity?:number;purchaseUnitPrice?:number;consumptionQuantity?:number;supplier?:string;notes?:string};
+
+export async function recordRawMaterialDay(userId:string,input:{date:string;purchaseLocation:StockLocation;consumptionCart:CartId;paidFrom:FinanceAccount;rows:RawMaterialDailyRow[]}){
+  const databaseRef=database();
+  const operations=input.rows.flatMap(row=>{
+    const item=rawMaterialById[row.itemId];const opening=row.openingQuantity||0;const purchase=row.purchaseQuantity||0;const consumption=row.consumptionQuantity||0;const rate=row.purchaseUnitPrice||0;
+    if([opening,purchase,consumption,rate].some(value=>!Number.isFinite(value)||value<0))throw new Error(`Enter zero or a positive value for ${item.name}.`);
+    if(item.baseUnit==="pieces"&&[opening,purchase,consumption].some(value=>!Number.isInteger(value)))throw new Error(`${item.name} quantities must be whole pieces.`);
+    if(purchase>0&&rate<0)throw new Error(`Purchase price for ${item.name} cannot be negative.`);
+    const factor=item.units.find(unit=>unit.label===row.unit)?.factor;if(factor===undefined)throw new Error(`Choose a supported unit for ${item.name}.`);
+    const totalCost=purchase*rate;const purchaseBase=toBaseQuantity(row.itemId,purchase,row.unit);const purchaseCostPerBase=purchaseBase?totalCost/purchaseBase:0;
+    return [
+      ...(opening>0?[{kind:"opening" as const,itemId:row.itemId,location:input.purchaseLocation,enteredQuantity:opening,enteredUnit:row.unit,quantity:toBaseQuantity(row.itemId,opening,row.unit),totalCost:0,supplier:undefined,notes:row.notes||""}]:[]),
+      ...(purchase>0?[{kind:"purchase" as const,itemId:row.itemId,location:input.purchaseLocation,enteredQuantity:purchase,enteredUnit:row.unit,quantity:purchaseBase,totalCost,supplier:row.supplier?.trim()||"",notes:row.notes||"",unitCost:purchaseCostPerBase}]:[]),
+      ...(consumption>0?[{kind:"consumption" as const,itemId:row.itemId,location:input.consumptionCart,enteredQuantity:consumption,enteredUnit:row.unit,quantity:toBaseQuantity(row.itemId,consumption,row.unit),totalCost:0,supplier:undefined,notes:row.notes||""}]:[])
+    ];
+  });
+  if(!operations.length)throw new Error("Enter at least one opening quantity, purchase, or consumption amount. Blank and zero fields are skipped.");
+
+  type Balance={ref:ReturnType<typeof doc>;itemId:RawMaterialId;location:StockLocation;opening:number;received:number;consumed:number;purchaseCost:number;hasOpening:boolean};
+  const balances=new Map<string,Balance>();
+  for(const op of operations){const id=rawMaterialStockId(userId,op.itemId,op.location);const key=id;const current=balances.get(key)||{ref:doc(databaseRef,"stockItems",id),itemId:op.itemId,location:op.location,opening:0,received:0,consumed:0,purchaseCost:0,hasOpening:false};if(op.kind==="opening"){current.opening+=op.quantity;current.hasOpening=true;}if(op.kind==="purchase"){current.received+=op.quantity;current.purchaseCost+=op.totalCost;}if(op.kind==="consumption")current.consumed+=op.quantity;balances.set(key,current);}
+
+  const movementRefs=operations.map(()=>doc(collection(databaseRef,"stockMovements")));
+  const expenseRefs=operations.map(()=>doc(collection(databaseRef,"expenses")));
+  const auditRef=doc(collection(databaseRef,"auditLogs"));const now=stamp();
+  await runTransaction(databaseRef,async tx=>{
+    const snapshots=new Map<string,DocumentSnapshot>();
+    for(const [id,balance] of Array.from(balances.entries()))snapshots.set(id,await tx.get(balance.ref));
+    const costs=new Map<string,number>();
+    for(const [id,balance] of Array.from(balances.entries())){
+      const snap=snapshots.get(id)!;const existing=snap.exists()?snap.data() as StockItem:undefined;
+      if(balance.hasOpening&&existing)throw new Error(`${rawMaterialById[balance.itemId].name} already has a stock record at this location; opening stock can only be entered once at setup.`);
+      const old=existing?normalizedLegacyStock(existing,balance.itemId):{quantity:0,unitCost:0};
+      const available=old.quantity+balance.opening+balance.received;const closing=available-balance.consumed;
+      if(closing < -0.0000001)throw new Error(`Not enough ${rawMaterialById[balance.itemId].name} stock at ${balance.location}. Available ${Math.max(0,old.quantity+balance.opening+balance.received).toFixed(3)} ${rawMaterialById[balance.itemId].baseUnit}.`);
+      const averageCost=available>0?(old.quantity*old.unitCost+balance.purchaseCost)/available:old.unitCost;
+      costs.set(id,averageCost);
+      tx.set(balance.ref,{id:balance.ref.id,userId,itemId:balance.itemId,name:rawMaterialById[balance.itemId].name,location:balance.location,quantity:Math.max(0,closing),unit:rawMaterialById[balance.itemId].baseUnit,lowStockAt:existing?.lowStockAt||0,unitCost:averageCost,updatedAt:now});
+    }
+    operations.forEach((op,index)=>{
+      const item=rawMaterialById[op.itemId];const stockId=rawMaterialStockId(userId,op.itemId,op.location);const base={userId,date:input.date,itemId:op.itemId,itemName:item.name,type:op.kind,quantity:op.quantity,unit:item.baseUnit,enteredQuantity:op.enteredQuantity,enteredUnit:op.enteredUnit,unitCost:op.kind==="purchase"?op.unitCost:costs.get(stockId)||0,description:op.notes,createdAt:now,createdServerAt:serverTimestamp(),...(op.kind==="purchase"?{to:op.location,totalCost:op.totalCost,...(op.supplier?{supplier:op.supplier}:{}),...(op.totalCost>0?{expenseId:expenseRefs[index].id}:{})}:op.kind==="opening"?{to:op.location}:{from:op.location})};
+      tx.set(movementRefs[index],base);
+      if(op.kind==="purchase"&&op.totalCost>0){
+        const expense:Omit<Expense,"id">={userId,vendor:op.supplier||`${item.name} purchase`,cart:op.location,amount:op.totalCost,category:"Raw Materials",date:input.date,paidFrom:input.paidFrom, ...(op.supplier?{supplier:op.supplier}:{}),notes:`${item.name}: ${op.enteredQuantity} ${op.enteredUnit}${op.notes?` · ${op.notes}`:""}`,createdAt:now,updatedAt:now,sourceType:"stock_purchase",stockMovementId:movementRefs[index].id};
+        tx.set(expenseRefs[index],expense);
+      }
+    });
+    tx.set(auditRef,{action:"record_raw_material_day",collectionName:"stockMovements",userId,date:input.date,recordCount:operations.length,createdAt:now,createdServerAt:serverTimestamp()});
+  });
 }
-function databaseRefOrThrow() { return database(); }
+
+export async function moveRawMaterial(userId:string,input:{itemId:RawMaterialId;from:StockLocation;to?:StockLocation;quantity:number;unit:string;type:"transfer"|"wastage";date:string;notes?:string;allocations?:Partial<Record<CartId,number>>}){
+  if(!Number.isFinite(input.quantity)||input.quantity<=0)throw new Error("Enter a positive stock quantity.");
+  if(rawMaterialById[input.itemId].baseUnit==="pieces"&&!Number.isInteger(input.quantity))throw new Error(`${rawMaterialById[input.itemId].name} quantity must be a whole number of pieces.`);
+  if(input.type==="transfer"&&(!input.to||input.from===input.to))throw new Error("Choose a different destination for the transfer.");
+  if(input.type==="wastage"&&input.from==="central"&&input.allocations&&Object.values(input.allocations).reduce((sum,value)=>sum+(value||0),0)!==100)throw new Error("Central wastage allocation must total 100%.");
+  const item=rawMaterialById[input.itemId];const quantity=toBaseQuantity(input.itemId,input.quantity,input.unit);const db=database();const sourceRef=doc(db,"stockItems",rawMaterialStockId(userId,input.itemId,input.from));const destinationRef=input.type==="transfer"?doc(db,"stockItems",rawMaterialStockId(userId,input.itemId,input.to!)):undefined;const movementRef=doc(collection(db,"stockMovements"));const auditRef=doc(collection(db,"auditLogs"));const now=stamp();
+  await runTransaction(db,async tx=>{
+    const sourceSnap=await tx.get(sourceRef);if(!sourceSnap.exists())throw new Error(`No ${item.name} stock exists at the selected location.`);const source=sourceSnap.data() as StockItem;const old=normalizedLegacyStock(source,input.itemId);if(old.quantity+0.0000001<quantity)throw new Error(`Not enough ${item.name} stock. Available ${old.quantity.toFixed(3)} ${item.baseUnit}.`);
+    let destination:StockItem|undefined;let destinationQuantity=0;let destinationUnitCost=old.unitCost;
+    if(destinationRef){const destinationSnap=await tx.get(destinationRef);if(destinationSnap.exists()){destination=destinationSnap.data() as StockItem;const normalized=normalizedLegacyStock(destination,input.itemId);destinationQuantity=normalized.quantity;destinationUnitCost=normalized.unitCost;}}
+    tx.set(sourceRef,{...source,quantity:Math.max(0,old.quantity-quantity),unit:item.baseUnit,unitCost:old.unitCost,updatedAt:now});
+    if(destinationRef){const nextQuantity=destinationQuantity+quantity;const nextCost=nextQuantity?((destinationQuantity*destinationUnitCost+quantity*old.unitCost)/nextQuantity):old.unitCost;tx.set(destinationRef,{id:destinationRef.id,userId,itemId:input.itemId,name:item.name,location:input.to,quantity:nextQuantity,unit:item.baseUnit,lowStockAt:destination?.lowStockAt||0,unitCost:nextCost,updatedAt:now});}
+    tx.set(movementRef,{userId,date:input.date,itemId:input.itemId,itemName:item.name,type:input.type,from:input.from,...(input.to?{to:input.to}:{}),quantity,unit:item.baseUnit,enteredQuantity:input.quantity,enteredUnit:input.unit,unitCost:old.unitCost,description:input.notes||"",...(input.allocations?{allocations:input.allocations}:{}),createdAt:now,createdServerAt:serverTimestamp()});
+    tx.set(auditRef,{action:input.type==="transfer"?"transfer_raw_material":"record_raw_material_wastage",collectionName:"stockMovements",recordId:movementRef.id,itemId:input.itemId,userId,date:input.date,quantity,createdAt:now,createdServerAt:serverTimestamp()});
+  });
+}
