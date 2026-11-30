@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BarChart3, FileText, LayoutDashboard, LogOut, ReceiptText, TrendingUp, X } from "lucide-react";
+import { BarChart3, FileText, LayoutDashboard, LogOut, ReceiptText, TrendingUp, Wallet, X } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const nav = [{ href: "/dashboard", label: "Home", icon: LayoutDashboard }, { href: "/dashboard/expenses", label: "Expenses", icon: ReceiptText }, { href: "/dashboard/revenue", label: "Revenue", icon: TrendingUp }, { href: "/dashboard/reports", label: "Reports", icon: FileText }];
+const nav = [{ href: "/dashboard", label: "Home", icon: LayoutDashboard }, { href: "/dashboard/expenses", label: "Expenses", icon: ReceiptText }, { href: "/dashboard/personal-expenses", label: "Personal expenses", icon: Wallet }, { href: "/dashboard/revenue", label: "Revenue", icon: TrendingUp }, { href: "/dashboard/reports", label: "Reports", icon: FileText }];
 
 export function Sidebar({ mobileOpen = false, onMobileClose }: { mobileOpen?: boolean; onMobileClose?: () => void }) {
   const pathname = usePathname(); const router = useRouter(); const { logout } = useAuth();
