@@ -569,7 +569,8 @@ service cloud.firestore {
         && owns(request.resource.data.userId)
         && documentId == request.auth.uid + "_" + request.resource.data.date
         && request.resource.data.date == resource.data.date;
-      allow delete: if false;
+      allow delete: if owns(resource.data.userId)
+        && documentId == request.auth.uid + "_" + resource.data.date;
     }
 
     match /bankAccounts/{documentId} {

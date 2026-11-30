@@ -34,6 +34,16 @@ export async function saveDailyEntry(userId: string, date: string, entry: Omit<D
   const now=stamp();const auditRef=doc(collection(databaseRef,"auditLogs"));
   await runTransaction(databaseRef,async transaction=>{const existing=await transaction.get(ref);transaction.set(ref,{...entry,id,userId,date,updatedAt:now,createdAt:existing.exists()?String(existing.data().createdAt||now):now,serverUpdatedAt:serverTimestamp()},{merge:true});transaction.set(auditRef,{action:existing.exists()?"update_daily_entry":"create_daily_entry",collectionName:"dailyEntries",recordId:id,userId,date,createdAt:now,createdServerAt:serverTimestamp()});});
 }
+export async function deleteDailyEntry(userId: string, date: string) {
+  const databaseRef = database(); const id = dailyEntryId(userId, date); const ref = doc(databaseRef, "dailyEntries", id);
+  const auditRef = doc(collection(databaseRef, "auditLogs")); const now = stamp();
+  await runTransaction(databaseRef, async transaction => {
+    const existing = await transaction.get(ref);
+    if (!existing.exists() || existing.data().userId !== userId) throw new Error("This daily entry was not found or is not yours to delete.");
+    transaction.delete(ref);
+    transaction.set(auditRef, { action: "delete_daily_entry", collectionName: "dailyEntries", recordId: id, userId, date, recordSnapshot: existing.data(), createdAt: now, createdServerAt: serverTimestamp() });
+  });
+}
 export async function saveBankOpening(userId: string, bankId: BankId, openingBalance: number) {
   const databaseRef = database();
   const id = `${userId}_${bankId}`;
