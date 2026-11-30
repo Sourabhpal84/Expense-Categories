@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import jsPDF from "jspdf";
-import { Download } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -202,6 +202,8 @@ export function BusinessReports() {
   const { entries, expenses, error } = useMagneetozData();
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
+  const [searchDate, setSearchDate] = useState(today());
+  const [searchTerm, setSearchTerm] = useState("");
   const [message, setMessage] = useState("");
   const revenueRows = useMemo(() => entries.filter((entry) => entry.date >= from && entry.date <= to).sort((a, b) => a.date.localeCompare(b.date)), [entries, from, to]);
   const expenseRows = useMemo(() => expenses.filter((expense) => expense.date >= from && expense.date <= to).sort((a, b) => a.date.localeCompare(b.date)), [expenses, from, to]);
@@ -226,10 +228,43 @@ export function BusinessReports() {
     const channels = entryChannelTotals(entry);
     return { date: entry.date, ...channels, total: channels.cash + channels.upi + channels.ownly + channels.zomato + channels.swiggy };
   }), [revenueRows]);
+  const searchResults = useMemo(() => {
+    const term = searchTerm.trim().toLocaleLowerCase();
+    return expenses.filter((expense) => expense.date === searchDate && (!term || `${expense.notes || ""} ${expense.vendor || ""} ${expense.supplier || ""}`.toLocaleLowerCase().includes(term))).sort((a, b) => a.date.localeCompare(b.date));
+  }, [expenses, searchDate, searchTerm]);
+  const searchTotal = searchResults.reduce((sum, expense) => sum + expense.amount, 0);
 
   function downloadPdf() {
     makePdfReport(from, to, revenue, expenseTotal, itemTotals, dailyRevenue, expenseRows);
     setMessage("Your clear, multi-page PDF report has been downloaded.");
+  }
+
+  function downloadSearchPdf() {
+    const pdf = new jsPDF({ unit: "mm", format: "a4" });
+    const width = pdf.internal.pageSize.getWidth();
+    const height = pdf.internal.pageSize.getHeight();
+    const margin = 16;
+    pdf.setFillColor(13, 66, 66); pdf.rect(0, 0, width, 38, "F");
+    pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(18); pdf.text("MAGNEETOZ", margin, 15);
+    pdf.setFont("helvetica", "normal"); pdf.setFontSize(10); pdf.text("Expense search report", margin, 23); pdf.text(`Date: ${searchDate}`, width - margin, 23, { align: "right" });
+    pdf.setTextColor(35, 55, 55); pdf.setFont("helvetica", "bold"); pdf.setFontSize(11); pdf.text(`Search: ${searchTerm.trim() || "All items"}`, margin, 50);
+    pdf.setFillColor(239, 247, 245); pdf.roundedRect(margin, 56, width - margin * 2, 20, 2, 2, "F");
+    pdf.setFontSize(9); pdf.text(`MATCHING ENTRIES  ${searchResults.length}`, margin + 5, 64); pdf.text(`TOTAL SPENT  ${money(searchTotal)}`, margin + 5, 71);
+    let y = 86;
+    const drawHeader = () => { pdf.setFillColor(226, 241, 239); pdf.rect(margin, y, width - margin * 2, 9, "F"); pdf.setFont("helvetica", "bold"); pdf.setFontSize(9); pdf.setTextColor(13, 66, 66); pdf.text("ITEM / DETAILS", margin + 3, y + 6); pdf.text("AMOUNT", width - margin - 3, y + 6, { align: "right" }); y += 9; };
+    drawHeader();
+    searchResults.forEach((expense, index) => {
+      const lines = pdf.splitTextToSize(`${displayItem(expense)}${expense.supplier ? ` · ${expense.supplier}` : ""}`, width - margin * 2 - 36) as string[];
+      const rowHeight = Math.max(9, lines.length * 4 + 3);
+      if (y + rowHeight > height - 17) { pdf.addPage(); y = 18; drawHeader(); }
+      if (index % 2) { pdf.setFillColor(248, 251, 250); pdf.rect(margin, y, width - margin * 2, rowHeight, "F"); }
+      pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); pdf.setTextColor(35, 45, 55); pdf.text(lines, margin + 3, y + 6); pdf.text(money(expense.amount), width - margin - 3, y + 6, { align: "right" }); y += rowHeight;
+    });
+    if (!searchResults.length) { pdf.setFont("helvetica", "normal"); pdf.setFontSize(10); pdf.setTextColor(100, 116, 139); pdf.text("No matching expenses for this date.", margin, y + 8); }
+    const pageCount = pdf.getNumberOfPages();
+    for (let page = 1; page <= pageCount; page += 1) { pdf.setPage(page); pdf.setFontSize(8); pdf.setTextColor(100, 116, 139); pdf.text(`Magneetoz · Expense search · Page ${page} of ${pageCount}`, margin, height - 8); }
+    pdf.save(`magneetoz-expense-search-${searchDate}.pdf`);
+    setMessage("Expense search PDF downloaded.");
   }
 
   return <div className="mx-auto max-w-6xl space-y-6 text-slate-900">
@@ -246,6 +281,12 @@ export function BusinessReports() {
     <section className="grid gap-4 sm:grid-cols-3">
       {[["Total revenue", revenue, "text-teal-800"], ["Total expenses", expenseTotal, "text-amber-700"], ["Revenue minus expenses", profit, profit >= 0 ? "text-slate-900" : "text-rose-700"]].map(([label, value, color]) => <Card key={String(label)} className="border-slate-200 bg-white shadow-sm"><CardContent className="p-5"><p className="text-sm text-slate-500">{label}</p><p className={`mt-2 text-2xl font-bold ${color}`}>{currency(Number(value))}</p></CardContent></Card>)}
     </section>
+
+    <Card className="border-teal-100 bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-teal-700"/>Find expenses by item</CardTitle><p className="text-sm text-slate-500">Select one date and type an item name or part of its name, like “bun”, “milk”, or “fries”.</p></CardHeader><CardContent className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end"><div className="space-y-2"><Label htmlFor="expense-search-date">Particular date</Label><Input id="expense-search-date" type="date" value={searchDate} onChange={(event) => setSearchDate(event.target.value)} /></div><div className="space-y-2"><Label htmlFor="expense-search-term">Item name / related name</Label><div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400"/><Input id="expense-search-term" className="pl-9" placeholder="Type bun, milk, chilli…" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} /></div></div><Button type="button" variant="outline" onClick={downloadSearchPdf}><Download className="h-4 w-4"/>Download search PDF</Button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-teal-50 px-4 py-3"><p className="text-sm text-teal-950"><b>{searchResults.length}</b> matching expense{searchResults.length === 1 ? "" : "s"} on {searchDate}</p><p className="font-semibold text-teal-900">Total: {currency(searchTotal)}</p></div>
+      <div className="divide-y divide-slate-100">{searchResults.map((expense) => <div key={expense.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><div><p className="font-medium">{displayItem(expense)}</p>{expense.supplier && <p className="text-xs text-slate-500">Supplier: {expense.supplier}</p>}</div><b>{currency(expense.amount)}</b></div>)}{!searchResults.length && <p className="py-3 text-sm text-slate-500">No matching expenses for this date. Try another name or date.</p>}</div>
+    </CardContent></Card>
 
     <div className="grid gap-6 xl:grid-cols-2">
       <Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle>Purchases by item</CardTitle><p className="text-sm text-slate-500">Total amount spent on each item during {from} to {to}.</p></CardHeader><CardContent className="space-y-1">
