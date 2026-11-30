@@ -23,6 +23,8 @@ export type DailyEntry = {
   };
   gniot: { opening: number; sales: number; cashSales: number; upiSales: number; expenses: number; closing: number; closingCash: number; closingUpi: number };
   jagat: { opening: number; sales: number; cashSales: number; upiSales: number; expenses: number; closing: number; closingCash: number; closingUpi: number };
+  cartName?: string;
+  additionalCarts?: Array<{ name: string; cashSales: number; upiSales: number; ownlySales: number; zomatoSales: number; swiggySales: number }>;
   notes?: string;
   createdAt: string;
   updatedAt: string;

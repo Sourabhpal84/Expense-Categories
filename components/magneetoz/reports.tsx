@@ -11,6 +11,7 @@ import { currency } from "@/lib/utils";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const money = (value: number) => `Rs ${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const totalCartSales = (cart: { cashSales: number; upiSales: number; ownlySales: number; zomatoSales: number; swiggySales: number }) => cart.cashSales + cart.upiSales + cart.ownlySales + cart.zomatoSales + cart.swiggySales;
 
 export function BusinessReports() {
   const { entries, expenses, error } = useMagneetozData();
@@ -19,7 +20,7 @@ export function BusinessReports() {
   const [message, setMessage] = useState("");
   const revenueRows = useMemo(() => entries.filter((entry) => entry.date >= from && entry.date <= to).sort((a, b) => a.date.localeCompare(b.date)), [entries, from, to]);
   const expenseRows = useMemo(() => expenses.filter((expense) => expense.date >= from && expense.date <= to).sort((a, b) => a.date.localeCompare(b.date)), [expenses, from, to]);
-  const revenue = revenueRows.reduce((sum, entry) => sum + entry.existing.cashSales + entry.existing.upiSales + entry.existing.ownlySales + entry.existing.zomatoSales + entry.existing.swiggySales, 0);
+  const revenue = revenueRows.reduce((sum, entry) => sum + totalCartSales(entry.existing) + (entry.additionalCarts || []).reduce((cartSum, cart) => cartSum + totalCartSales(cart), 0), 0);
   const expenseTotal = expenseRows.reduce((sum, expense) => sum + expense.amount, 0);
   const profit = revenue - expenseTotal;
 
@@ -39,7 +40,8 @@ export function BusinessReports() {
     if (!revenueRows.length) line("No revenue recorded for this period.");
     for (const entry of revenueRows) {
       const row = entry.existing;
-      line(`${entry.date}  |  Cash ${money(row.cashSales)}  |  UPI ${money(row.upiSales)}  |  Ownly ${money(row.ownlySales)}  |  Zomato ${money(row.zomatoSales)}  |  Swiggy ${money(row.swiggySales)}`);
+      line(`${entry.date} · ${entry.cartName || "Main Cart"} · Cash ${money(row.cashSales)} · UPI ${money(row.upiSales)} · Ownly ${money(row.ownlySales)} · Zomato ${money(row.zomatoSales)} · Swiggy ${money(row.swiggySales)} · Total ${money(totalCartSales(row))}`);
+      for (const cart of entry.additionalCarts || []) line(`${entry.date} · ${cart.name} · Cash ${money(cart.cashSales)} · UPI ${money(cart.upiSales)} · Ownly ${money(cart.ownlySales)} · Zomato ${money(cart.zomatoSales)} · Swiggy ${money(cart.swiggySales)} · Total ${money(totalCartSales(cart))}`);
     }
     y += 5; line("EXPENSES", true);
     if (!expenseRows.length) line("No expenses recorded for this period.");
@@ -51,7 +53,7 @@ export function BusinessReports() {
     {error && <p className="rounded-lg bg-rose-50 p-3 text-rose-700">{error}</p>}
     <Card className="border-slate-200 bg-white shadow-sm"><CardContent className="flex flex-wrap items-end gap-4 p-5"><div className="space-y-2"><Label htmlFor="report-from">From</Label><Input id="report-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></div><div className="space-y-2"><Label htmlFor="report-to">To</Label><Input id="report-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} /></div><Button onClick={downloadPdf} disabled={from > to}>Download PDF</Button>{from > to && <p className="text-sm text-rose-700">Start date must be before end date.</p>}</CardContent></Card>
     <section className="grid gap-4 sm:grid-cols-3">{[["Revenue", revenue], ["Expenses", expenseTotal], ["Revenue minus expenses", profit]].map(([label, value]) => <Card key={String(label)} className="border-slate-200 bg-white shadow-sm"><CardContent className="p-5"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold">{currency(Number(value))}</p></CardContent></Card>)}</section>
-    <Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle>Revenue</CardTitle></CardHeader><CardContent className="space-y-2">{revenueRows.map((entry) => <div key={entry.id} className="flex flex-wrap justify-between gap-2 border-b border-slate-100 py-2 text-sm"><span>{entry.date} · Cash {currency(entry.existing.cashSales)} · UPI {currency(entry.existing.upiSales)} · Ownly {currency(entry.existing.ownlySales)} · Zomato {currency(entry.existing.zomatoSales)} · Swiggy {currency(entry.existing.swiggySales)}</span><b>{currency(entry.existing.cashSales + entry.existing.upiSales + entry.existing.ownlySales + entry.existing.zomatoSales + entry.existing.swiggySales)}</b></div>)}{!revenueRows.length && <p className="text-sm text-slate-500">No revenue in this period.</p>}</CardContent></Card>
+    <Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle>Revenue</CardTitle></CardHeader><CardContent className="space-y-2">{revenueRows.flatMap((entry) => [{ name: entry.cartName || "Main Cart", sales: entry.existing }, ...(entry.additionalCarts || []).map((cart) => ({ name: cart.name, sales: cart }))].map((cart, index) => <div key={`${entry.id}-${index}`} className="flex flex-wrap justify-between gap-2 border-b border-slate-100 py-2 text-sm"><span>{entry.date} · <b>{cart.name}</b> · Cash {currency(cart.sales.cashSales)} · UPI {currency(cart.sales.upiSales)} · Ownly {currency(cart.sales.ownlySales)} · Zomato {currency(cart.sales.zomatoSales)} · Swiggy {currency(cart.sales.swiggySales)}</span><b>{currency(totalCartSales(cart.sales))}</b></div>))}{!revenueRows.length && <p className="text-sm text-slate-500">No revenue in this period.</p>}</CardContent></Card>
     <Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle>Expenses</CardTitle></CardHeader><CardContent className="space-y-2">{expenseRows.map((expense) => <div key={expense.id} className="flex justify-between border-b border-slate-100 py-2 text-sm"><span>{expense.date} · {expense.notes || expense.vendor}</span><b>{currency(expense.amount)}</b></div>)}{!expenseRows.length && <p className="text-sm text-slate-500">No expenses in this period.</p>}</CardContent></Card>
     {message && <p role="status" className="text-sm text-emerald-800">{message}</p>}</div>;
 }

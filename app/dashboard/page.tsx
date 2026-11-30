@@ -11,8 +11,9 @@ const today = () => new Date().toLocaleDateString("en-CA");
 export default function DashboardPage() {
   const { entries, expenses, configured, error } = useMagneetozData();
   const date = today();
-  const row = entries.find((entry) => entry.date === date)?.existing;
-  const revenue = row ? row.cashSales + row.upiSales + row.ownlySales + row.zomatoSales + row.swiggySales : 0;
+  const dailyEntry = entries.find((entry) => entry.date === date);
+  const row = dailyEntry?.existing;
+  const revenue = row ? row.cashSales + row.upiSales + row.ownlySales + row.zomatoSales + row.swiggySales + (dailyEntry?.additionalCarts || []).reduce((total, cart) => total + cart.cashSales + cart.upiSales + cart.ownlySales + cart.zomatoSales + cart.swiggySales, 0) : 0;
   const cost = expenses.filter((expense) => expense.date === date).reduce((sum, expense) => sum + expense.amount, 0);
   const links = [{ href: "/dashboard/expenses", title: "Add expense", detail: "Record items like milk, buns, or packaging.", icon: ReceiptText }, { href: "/dashboard/revenue", title: "Add revenue", detail: "Enter Cash, UPI, Ownly, Zomato, and Swiggy.", icon: TrendingUp }, { href: "/dashboard/reports", title: "View reports", detail: "Pick a day or date range and download PDF.", icon: FileText }];
   return <div className="mx-auto max-w-5xl space-y-7 text-slate-900"><header><p className="text-sm font-semibold uppercase tracking-widest text-teal-700">MAGNEETOZ</p><h1 className="mt-2 text-3xl font-bold">Business summary</h1><p className="mt-1 text-slate-600">Simple daily revenue and expense tracking.</p></header>
