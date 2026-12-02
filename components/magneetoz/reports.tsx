@@ -229,6 +229,23 @@ export function BusinessReports() {
     const channels = entryChannelTotals(entry);
     return { date: entry.date, ...channels, total: channels.cash + channels.upi + channels.ownly + channels.zomato + channels.swiggy };
   }), [revenueRows]);
+  const cashUpiBalance = useMemo(() => {
+    const first = revenueRows[0];
+    const last = revenueRows[revenueRows.length - 1];
+    if (!first || !last) return null;
+    const cashSales = revenueRows.reduce((sum, entry) => sum + entry.existing.cashSales, 0);
+    const upiSales = revenueRows.reduce((sum, entry) => sum + entry.existing.upiSales, 0);
+    const cashExpenses = revenueRows.reduce((sum, entry) => sum + entry.existing.cashExpenses, 0);
+    const upiExpenses = revenueRows.reduce((sum, entry) => sum + entry.existing.upiExpenses, 0);
+    return {
+      from: first.date,
+      to: last.date,
+      cashExpected: first.existing.openingCash + cashSales - cashExpenses,
+      upiExpected: first.existing.openingUpi + upiSales - upiExpenses,
+      cashActual: last.existing.closingCash,
+      upiActual: last.existing.closingUpi
+    };
+  }, [revenueRows]);
   const revenueChannel = useMemo(() => {
     const query = revenueSearch.trim().toLocaleLowerCase();
     const channels = ["Cash", "UPI", "Ownly", "Zomato", "Swiggy"] as const;
@@ -312,7 +329,11 @@ export function BusinessReports() {
       {[["Total revenue", revenue, "text-teal-800"], ["Total expenses", expenseTotal, "text-amber-700"], ["Revenue minus expenses", profit, profit >= 0 ? "text-slate-900" : "text-rose-700"]].map(([label, value, color]) => <Card key={String(label)} className="border-slate-200 bg-white shadow-sm"><CardContent className="p-5"><p className="text-sm text-slate-500">{label}</p><p className={`mt-2 text-2xl font-bold ${color}`}>{currency(Number(value))}</p></CardContent></Card>)}
     </section>
 
-    <Card className="border-teal-100 bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-teal-700"/>Search revenue by payment channel</CardTitle><p className="text-sm text-slate-500">Uses the From and To dates selected above. Search Ownly, UPI, Cash, Zomato, or Swiggy.</p></CardHeader><CardContent className="space-y-4">
+    <Card className="border-teal-100 bg-white shadow-sm"><CardHeader><CardTitle>Expected cash and UPI balance</CardTitle><p className="text-sm text-slate-500">For the selected dates, based on Existing Cart opening balance, Cash/UPI sales, and the Cash/UPI expense totals you enter in Daily Entry.</p></CardHeader><CardContent>
+      {cashUpiBalance ? <><p className="mb-4 text-sm text-slate-600">{cashUpiBalance.from} to {cashUpiBalance.to} · last saved closing balance is compared with the calculated expected amount.</p><div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-teal-50 p-4"><p className="text-sm text-teal-900">Expected cash</p><p className="mt-1 text-2xl font-bold text-teal-950">{currency(cashUpiBalance.cashExpected)}</p><p className="mt-1 text-xs text-slate-600">Daily Entry closing: {currency(cashUpiBalance.cashActual)}</p></div><div className="rounded-lg bg-sky-50 p-4"><p className="text-sm text-sky-900">Expected UPI</p><p className="mt-1 text-2xl font-bold text-sky-950">{currency(cashUpiBalance.upiExpected)}</p><p className="mt-1 text-xs text-slate-600">Daily Entry closing: {currency(cashUpiBalance.upiActual)}</p></div></div><p className="mt-3 text-xs text-slate-500">For an accurate result, enter the opening balance on the first date and Cash/UPI expense breakdowns for each day in this range. Closing amounts are manually entered in Daily Entry.</p></> : <p className="text-sm text-slate-500">Is date range mein Daily Entry record nahi mila. Balance dekhne ke liye selected dates ki Daily Entry save karein.</p>}
+    </CardContent></Card>
+
+    <Card className="border-teal-100 bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-teal-700"/>Search revenue by payment channel</CardTitle><p className="text-sm text-slate-500">Cash and UPI are recorded separately on the Revenue form. Uses the From and To dates selected above. Search Ownly, UPI, Cash, Zomato, or Swiggy.</p></CardHeader><CardContent className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><div className="space-y-2"><Label htmlFor="revenue-channel-search">Revenue channel</Label><div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400"/><Input id="revenue-channel-search" className="pl-9" list="revenue-channel-options" placeholder="Type Ownly, UPI, Cash…" value={revenueSearch} onChange={(event) => setRevenueSearch(event.target.value)} /><datalist id="revenue-channel-options"><option value="Ownly"/><option value="UPI"/><option value="Cash"/><option value="Zomato"/><option value="Swiggy"/></datalist></div></div><Button type="button" variant="outline" onClick={downloadRevenueSearchPdf} disabled={!revenueChannel}><Download className="h-4 w-4"/>Download channel PDF</Button></div>
       {revenueSearch.trim() && !revenueChannel && <p role="status" className="text-sm text-amber-800">Channel nahi mila. Ownly, UPI, Cash, Zomato, ya Swiggy search karein.</p>}
       {revenueChannel && <><div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-teal-50 px-4 py-3"><p className="text-sm text-teal-950"><b>{revenueChannel}</b> revenue · {from} to {to}</p><p className="text-lg font-bold text-teal-900">Total: {currency(channelTotal)}</p></div><div className="divide-y divide-slate-100">{channelRows.map((row) => <div key={row.date} className="flex items-center justify-between py-3 text-sm"><span>{row.date}</span><b>{currency(row.amount)}</b></div>)}{!channelRows.length && <p className="py-3 text-sm text-slate-500">Is date range mein {revenueChannel} revenue nahi mila.</p>}</div></>}
