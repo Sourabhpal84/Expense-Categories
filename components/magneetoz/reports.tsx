@@ -204,6 +204,7 @@ export function BusinessReports() {
   const [to, setTo] = useState(today());
   const [searchDate, setSearchDate] = useState(today());
   const [searchTerm, setSearchTerm] = useState("");
+  const [revenueSearch, setRevenueSearch] = useState("");
   const [message, setMessage] = useState("");
   const revenueRows = useMemo(() => entries.filter((entry) => entry.date >= from && entry.date <= to).sort((a, b) => a.date.localeCompare(b.date)), [entries, from, to]);
   const expenseRows = useMemo(() => expenses.filter((expense) => expense.date >= from && expense.date <= to).sort((a, b) => a.date.localeCompare(b.date)), [expenses, from, to]);
@@ -228,6 +229,17 @@ export function BusinessReports() {
     const channels = entryChannelTotals(entry);
     return { date: entry.date, ...channels, total: channels.cash + channels.upi + channels.ownly + channels.zomato + channels.swiggy };
   }), [revenueRows]);
+  const revenueChannel = useMemo(() => {
+    const query = revenueSearch.trim().toLocaleLowerCase();
+    const channels = ["Cash", "UPI", "Ownly", "Zomato", "Swiggy"] as const;
+    return channels.find((channel) => channel.toLocaleLowerCase().includes(query) || query.includes(channel.toLocaleLowerCase())) || null;
+  }, [revenueSearch]);
+  const channelRows = useMemo(() => {
+    if (!revenueChannel) return [];
+    const key = revenueChannel.toLocaleLowerCase() as "cash" | "upi" | "ownly" | "zomato" | "swiggy";
+    return dailyRevenue.map((row) => ({ date: row.date, amount: row[key] })).filter((row) => row.amount > 0);
+  }, [dailyRevenue, revenueChannel]);
+  const channelTotal = channelRows.reduce((sum, row) => sum + row.amount, 0);
   const searchResults = useMemo(() => {
     const term = searchTerm.trim().toLocaleLowerCase();
     return expenses.filter((expense) => expense.date === searchDate && (!term || `${expense.notes || ""} ${expense.vendor || ""} ${expense.supplier || ""}`.toLocaleLowerCase().includes(term))).sort((a, b) => a.date.localeCompare(b.date));
@@ -267,6 +279,24 @@ export function BusinessReports() {
     setMessage("Expense search PDF downloaded.");
   }
 
+  function downloadRevenueSearchPdf() {
+    if (!revenueChannel) return;
+    const pdf = new jsPDF({ unit: "mm", format: "a4" });
+    const width = pdf.internal.pageSize.getWidth();
+    const height = pdf.internal.pageSize.getHeight();
+    const margin = 16;
+    pdf.setFillColor(13, 66, 66); pdf.rect(0, 0, width, 38, "F");
+    pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(18); pdf.text("MAGNEETOZ", margin, 15);
+    pdf.setFont("helvetica", "normal"); pdf.setFontSize(10); pdf.text(`${revenueChannel} revenue report`, margin, 23); pdf.text(`${from} to ${to}`, width - margin, 23, { align: "right" });
+    pdf.setTextColor(13, 66, 66); pdf.setFont("helvetica", "bold"); pdf.setFontSize(11); pdf.text(`TOTAL ${revenueChannel.toUpperCase()} REVENUE`, margin, 51); pdf.setFontSize(17); pdf.text(money(channelTotal), width - margin, 51, { align: "right" });
+    let y = 63;
+    const drawHeader = () => { pdf.setFillColor(226, 241, 239); pdf.rect(margin, y, width - margin * 2, 9, "F"); pdf.setFont("helvetica", "bold"); pdf.setFontSize(9); pdf.text("DATE", margin + 3, y + 6); pdf.text(`${revenueChannel.toUpperCase()} REVENUE`, width - margin - 3, y + 6, { align: "right" }); y += 9; };
+    drawHeader();
+    channelRows.forEach((row, index) => { if (y > height - 18) { pdf.addPage(); y = 18; drawHeader(); } if (index % 2) { pdf.setFillColor(248, 251, 250); pdf.rect(margin, y, width - margin * 2, 9, "F"); } pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); pdf.setTextColor(35, 45, 55); pdf.text(row.date, margin + 3, y + 6); pdf.text(money(row.amount), width - margin - 3, y + 6, { align: "right" }); y += 9; });
+    if (!channelRows.length) { pdf.setFont("helvetica", "normal"); pdf.setFontSize(10); pdf.setTextColor(100, 116, 139); pdf.text(`No ${revenueChannel} revenue found in this period.`, margin, y + 8); }
+    pdf.save(`magneetoz-${revenueChannel.toLocaleLowerCase()}-revenue-${from}-to-${to}.pdf`);
+  }
+
   return <div className="mx-auto max-w-6xl space-y-6 text-slate-900">
     <header><p className="text-sm font-semibold uppercase tracking-widest text-teal-700">MAGNEETOZ</p><h1 className="mt-2 text-3xl font-bold">Reports</h1><p className="mt-1 text-slate-600">Date-wise revenue and item-wise purchases, all for the dates you choose.</p></header>
     {error && <p className="rounded-lg bg-rose-50 p-3 text-rose-700">{error}</p>}
@@ -281,6 +311,12 @@ export function BusinessReports() {
     <section className="grid gap-4 sm:grid-cols-3">
       {[["Total revenue", revenue, "text-teal-800"], ["Total expenses", expenseTotal, "text-amber-700"], ["Revenue minus expenses", profit, profit >= 0 ? "text-slate-900" : "text-rose-700"]].map(([label, value, color]) => <Card key={String(label)} className="border-slate-200 bg-white shadow-sm"><CardContent className="p-5"><p className="text-sm text-slate-500">{label}</p><p className={`mt-2 text-2xl font-bold ${color}`}>{currency(Number(value))}</p></CardContent></Card>)}
     </section>
+
+    <Card className="border-teal-100 bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-teal-700"/>Search revenue by payment channel</CardTitle><p className="text-sm text-slate-500">Uses the From and To dates selected above. Search Ownly, UPI, Cash, Zomato, or Swiggy.</p></CardHeader><CardContent className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><div className="space-y-2"><Label htmlFor="revenue-channel-search">Revenue channel</Label><div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400"/><Input id="revenue-channel-search" className="pl-9" list="revenue-channel-options" placeholder="Type Ownly, UPI, Cash…" value={revenueSearch} onChange={(event) => setRevenueSearch(event.target.value)} /><datalist id="revenue-channel-options"><option value="Ownly"/><option value="UPI"/><option value="Cash"/><option value="Zomato"/><option value="Swiggy"/></datalist></div></div><Button type="button" variant="outline" onClick={downloadRevenueSearchPdf} disabled={!revenueChannel}><Download className="h-4 w-4"/>Download channel PDF</Button></div>
+      {revenueSearch.trim() && !revenueChannel && <p role="status" className="text-sm text-amber-800">Channel nahi mila. Ownly, UPI, Cash, Zomato, ya Swiggy search karein.</p>}
+      {revenueChannel && <><div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-teal-50 px-4 py-3"><p className="text-sm text-teal-950"><b>{revenueChannel}</b> revenue · {from} to {to}</p><p className="text-lg font-bold text-teal-900">Total: {currency(channelTotal)}</p></div><div className="divide-y divide-slate-100">{channelRows.map((row) => <div key={row.date} className="flex items-center justify-between py-3 text-sm"><span>{row.date}</span><b>{currency(row.amount)}</b></div>)}{!channelRows.length && <p className="py-3 text-sm text-slate-500">Is date range mein {revenueChannel} revenue nahi mila.</p>}</div></>}
+    </CardContent></Card>
 
     <Card className="border-teal-100 bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-teal-700"/>Find expenses by item</CardTitle><p className="text-sm text-slate-500">Select one date and type an item name or part of its name, like “bun”, “milk”, or “fries”.</p></CardHeader><CardContent className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end"><div className="space-y-2"><Label htmlFor="expense-search-date">Particular date</Label><Input id="expense-search-date" type="date" value={searchDate} onChange={(event) => setSearchDate(event.target.value)} /></div><div className="space-y-2"><Label htmlFor="expense-search-term">Item name / related name</Label><div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400"/><Input id="expense-search-term" className="pl-9" placeholder="Type bun, milk, chilli…" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} /></div></div><Button type="button" variant="outline" onClick={downloadSearchPdf}><Download className="h-4 w-4"/>Download search PDF</Button></div>
