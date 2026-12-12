@@ -18,13 +18,14 @@ const displayItem = (expense: Expense) => (expense.notes || expense.vendor || "O
 
 function entryChannelTotals(entry: DailyEntry) {
   const carts = [entry.existing, ...(entry.additionalCarts || [])];
-  return carts.reduce((totals, cart) => ({
-    cash: totals.cash + cart.cashSales,
-    upi: totals.upi + cart.upiSales,
-    ownly: totals.ownly + cart.ownlySales,
-    zomato: totals.zomato + cart.zomatoSales,
-    swiggy: totals.swiggy + cart.swiggySales
+  const totals = carts.reduce((result, cart) => ({
+    cash: result.cash + cart.cashSales,
+    upi: result.upi + cart.upiSales,
+    ownly: result.ownly + cart.ownlySales,
+    zomato: result.zomato + cart.zomatoSales,
+    swiggy: result.swiggy + cart.swiggySales
   }), { cash: 0, upi: 0, ownly: 0, zomato: 0, swiggy: 0 });
+  return { ...totals, cash: totals.cash + entry.gniot.cashSales + entry.jagat.cashSales, upi: totals.upi + entry.gniot.upiSales + entry.jagat.upiSales };
 }
 
 function makePdfReport(from: string, to: string, revenue: number, expenseTotal: number, items: Array<{ name: string; count: number; total: number }>, dailyRevenue: Array<{ date: string; cash: number; upi: number; ownly: number; zomato: number; swiggy: number; total: number }>, expenseRows: Expense[]) {
@@ -199,7 +200,7 @@ function makePdfReport(from: string, to: string, revenue: number, expenseTotal: 
 }
 
 export function BusinessReports() {
-  const { entries, expenses, error } = useMagneetozData();
+  const { entries, expenses, personalExpenses, error } = useMagneetozData();
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
   const [searchDate, setSearchDate] = useState(today());
@@ -233,19 +234,27 @@ export function BusinessReports() {
     const first = revenueRows[0];
     const last = revenueRows[revenueRows.length - 1];
     if (!first || !last) return null;
-    const cashSales = revenueRows.reduce((sum, entry) => sum + entry.existing.cashSales, 0);
-    const upiSales = revenueRows.reduce((sum, entry) => sum + entry.existing.upiSales, 0);
-    const cashExpenses = revenueRows.reduce((sum, entry) => sum + entry.existing.cashExpenses, 0);
-    const upiExpenses = revenueRows.reduce((sum, entry) => sum + entry.existing.upiExpenses, 0);
+    const periodExpenses = expenses.filter((expense) => expense.date >= from && expense.date <= to);
+    const periodPersonalExpenses = personalExpenses.filter((expense) => expense.date >= from && expense.date <= to);
+    const sales = revenueRows.reduce((sum, entry) => {
+      const channels = entryChannelTotals(entry);
+      return { cash: sum.cash + channels.cash, upi: sum.upi + channels.upi };
+    }, { cash: 0, upi: 0 });
+    const cashExpenses = periodExpenses.filter((expense) => expense.paidFrom === "shop_cash").reduce((sum, expense) => sum + expense.amount, 0);
+    const upiExpenses = periodExpenses.filter((expense) => expense.paidFrom === "business_bank_upi").reduce((sum, expense) => sum + expense.amount, 0);
+    const cashPersonal = periodPersonalExpenses.filter((expense) => expense.paymentMethod?.toLocaleLowerCase().includes("cash")).reduce((sum, expense) => sum + expense.amount, 0);
+    const upiPersonal = periodPersonalExpenses.filter((expense) => expense.paymentMethod?.toLocaleLowerCase().includes("upi")).reduce((sum, expense) => sum + expense.amount, 0);
     return {
       from: first.date,
       to: last.date,
-      cashExpected: first.existing.openingCash + cashSales - cashExpenses,
-      upiExpected: first.existing.openingUpi + upiSales - upiExpenses,
+      cashExpected: first.existing.openingCash + sales.cash - cashExpenses - cashPersonal,
+      upiExpected: first.existing.openingUpi + sales.upi - upiExpenses - upiPersonal,
       cashActual: last.existing.closingCash,
-      upiActual: last.existing.closingUpi
+      upiActual: last.existing.closingUpi,
+      unknownExpenses: periodExpenses.filter((expense) => !expense.paidFrom || expense.paidFrom === "unknown").length,
+      unknownPersonal: periodPersonalExpenses.filter((expense) => !expense.paymentMethod || (!expense.paymentMethod.toLocaleLowerCase().includes("cash") && !expense.paymentMethod.toLocaleLowerCase().includes("upi"))).length
     };
-  }, [revenueRows]);
+  }, [expenses, from, personalExpenses, revenueRows, to]);
   const revenueChannel = useMemo(() => {
     const query = revenueSearch.trim().toLocaleLowerCase();
     const channels = ["Cash", "UPI", "Ownly", "Zomato", "Swiggy"] as const;
@@ -330,7 +339,7 @@ export function BusinessReports() {
     </section>
 
     <Card className="border-teal-100 bg-white shadow-sm"><CardHeader><CardTitle>Expected cash and UPI balance</CardTitle><p className="text-sm text-slate-500">For the selected dates, based on Existing Cart opening balance, Cash/UPI sales, and the Cash/UPI expense totals you enter in Daily Entry.</p></CardHeader><CardContent>
-      {cashUpiBalance ? <><p className="mb-4 text-sm text-slate-600">{cashUpiBalance.from} to {cashUpiBalance.to} · last saved closing balance is compared with the calculated expected amount.</p><div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-teal-50 p-4"><p className="text-sm text-teal-900">Expected cash</p><p className="mt-1 text-2xl font-bold text-teal-950">{currency(cashUpiBalance.cashExpected)}</p><p className="mt-1 text-xs text-slate-600">Daily Entry closing: {currency(cashUpiBalance.cashActual)}</p></div><div className="rounded-lg bg-sky-50 p-4"><p className="text-sm text-sky-900">Expected UPI</p><p className="mt-1 text-2xl font-bold text-sky-950">{currency(cashUpiBalance.upiExpected)}</p><p className="mt-1 text-xs text-slate-600">Daily Entry closing: {currency(cashUpiBalance.upiActual)}</p></div></div><p className="mt-3 text-xs text-slate-500">For an accurate result, enter the opening balance on the first date and Cash/UPI expense breakdowns for each day in this range. Closing amounts are manually entered in Daily Entry.</p></> : <p className="text-sm text-slate-500">Is date range mein Daily Entry record nahi mila. Balance dekhne ke liye selected dates ki Daily Entry save karein.</p>}
+      {cashUpiBalance ? <><p className="mb-4 text-sm text-slate-600">{cashUpiBalance.from} to {cashUpiBalance.to} · opening balance se revenue minus Cash/UPI business aur personal expenses.</p><div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-teal-50 p-4"><p className="text-sm text-teal-900">Expected cash</p><p className="mt-1 text-2xl font-bold text-teal-950">{currency(cashUpiBalance.cashExpected)}</p><p className="mt-1 text-xs text-slate-600">Closing entered: {currency(cashUpiBalance.cashActual)}</p></div><div className="rounded-lg bg-sky-50 p-4"><p className="text-sm text-sky-900">Expected UPI</p><p className="mt-1 text-2xl font-bold text-sky-950">{currency(cashUpiBalance.upiExpected)}</p><p className="mt-1 text-xs text-slate-600">Closing entered: {currency(cashUpiBalance.upiActual)}</p></div></div><p className="mt-3 text-xs text-slate-500">Ownly, Zomato, and Swiggy collections are excluded because they are not Cash/UPI in-hand entries. Opening and closing balances are entered in Daily Hisaab.</p>{(cashUpiBalance.unknownExpenses + cashUpiBalance.unknownPersonal > 0) && <p className="mt-2 text-xs text-amber-800">Some older expense entries have no payment mode, so they are not subtracted from Cash or UPI.</p>}</> : <p className="text-sm text-slate-500">Is date range mein Daily Entry record nahi mila. Daily Hisaab par opening balance save karein.</p>}
     </CardContent></Card>
 
     <Card className="border-teal-100 bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-teal-700"/>Search revenue by payment channel</CardTitle><p className="text-sm text-slate-500">Cash and UPI are recorded separately on the Revenue form. Uses the From and To dates selected above. Search Ownly, UPI, Cash, Zomato, or Swiggy.</p></CardHeader><CardContent className="space-y-4">

@@ -19,6 +19,7 @@ export default function PersonalExpensesPage() {
   const [date, setDate] = useState(today());
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"Cash" | "UPI">("Cash");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -39,7 +40,7 @@ export default function PersonalExpensesPage() {
     setSaving(true);
     setMessage("");
     try {
-      await addPersonalExpense({ userId: user.uid, title: description, amount: value, category: "Other", date });
+      await addPersonalExpense({ userId: user.uid, title: description, amount: value, category: "Other", date, paymentMethod });
       setTitle("");
       setAmount("");
       setMessage("Personal expense saved.");
@@ -75,6 +76,10 @@ export default function PersonalExpensesPage() {
           <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="personal-expense-amount">Amount (₹)</Label>
             <Input id="personal-expense-amount" type="number" min="0.01" step="0.01" placeholder="e.g. 300" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          </div>
+          <div className="space-y-2 sm:col-span-2">
+            <Label htmlFor="personal-expense-mode">Paid by</Label>
+            <select id="personal-expense-mode" className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as "Cash" | "UPI")}><option>Cash</option><option>UPI</option></select>
           </div>
           <Button type="submit" disabled={saving} className="h-12 sm:col-span-2"><Plus className="h-4 w-4" />{saving ? "Saving…" : "Save personal expense"}</Button>
         </form>

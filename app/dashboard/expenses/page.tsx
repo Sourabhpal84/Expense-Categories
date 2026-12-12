@@ -23,6 +23,7 @@ export default function ExpensesPage() {
   const [item, setItem] = useState(items[0]);
   const [otherItem, setOtherItem] = useState("");
   const [amount, setAmount] = useState("");
+  const [paidFrom, setPaidFrom] = useState<"shop_cash" | "business_bank_upi">("shop_cash");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -68,7 +69,7 @@ export default function ExpensesPage() {
     if (!Number.isFinite(value) || value <= 0) { setMessage("Enter an amount greater than zero."); return; }
     setSaving(true);
     try {
-      await addExpense({ userId: user.uid, vendor: expenseItem, category: "Ingredients", cart: "existing", amount: value, date, paidFrom: "shop_cash", notes: expenseItem, createdBy: user.email || user.uid });
+      await addExpense({ userId: user.uid, vendor: expenseItem, category: "Ingredients", cart: "existing", amount: value, date, paidFrom, notes: expenseItem, createdBy: user.email || user.uid });
       setAmount("");
       if (item === "Other") setOtherItem("");
       setMessage(`${expenseItem} expense saved.`);
@@ -126,7 +127,8 @@ export default function ExpensesPage() {
       <div className="space-y-2"><Label htmlFor="expense-date">Date</Label><Input id="expense-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></div>
       <div className="space-y-2"><Label htmlFor="expense-item">Item</Label><select id="expense-item" className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm" value={item} onChange={(event) => setItem(event.target.value)}>{items.map((name) => <option key={name}>{name}</option>)}</select></div>
       {item === "Other" && <div className="space-y-2 sm:col-span-2"><Label htmlFor="expense-other-item">Other item name</Label><Input id="expense-other-item" placeholder="Write the item name" value={otherItem} onChange={(event) => setOtherItem(event.target.value)} /></div>}
-      <div className="space-y-2 sm:col-span-2"><Label htmlFor="expense-amount">Amount (₹)</Label><Input id="expense-amount" type="number" min="0.01" step="0.01" placeholder="e.g. 300" value={amount} onChange={(event) => setAmount(event.target.value)} /></div>
+      <div className="space-y-2"><Label htmlFor="expense-paid-from">Paid by</Label><select id="expense-paid-from" className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm" value={paidFrom} onChange={(event) => setPaidFrom(event.target.value as "shop_cash" | "business_bank_upi")}><option value="shop_cash">Cash</option><option value="business_bank_upi">UPI</option></select></div>
+      <div className="space-y-2"><Label htmlFor="expense-amount">Amount (₹)</Label><Input id="expense-amount" type="number" min="0.01" step="0.01" placeholder="e.g. 300" value={amount} onChange={(event) => setAmount(event.target.value)} /></div>
       <Button type="submit" disabled={saving} className="h-12 sm:col-span-2"><Plus className="h-4 w-4" />{saving ? "Saving…" : "Save expense"}</Button>
     </form>{message && <p role="status" className="mt-4 rounded-lg bg-slate-50 p-3 text-sm">{message}</p>}</CardContent></Card>
     <Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center justify-between">Expenses for {date}<span className="text-lg text-teal-800">{currency(total)}</span></CardTitle></CardHeader><CardContent className="space-y-3">
