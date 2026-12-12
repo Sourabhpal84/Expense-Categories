@@ -15,6 +15,11 @@ import type { DailyEntry } from "@/types/magneetoz";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const asAmount = (value: string) => Number(value || 0);
+const previousDate = (value: string) => {
+  const date = new Date(`${value}T12:00:00`);
+  date.setDate(date.getDate() - 1);
+  return date.toLocaleDateString("en-CA");
+};
 
 export default function DailyHisaabPage() {
   const { user } = useAuth();
@@ -27,13 +32,16 @@ export default function DailyHisaabPage() {
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const entry = entries.find((row) => row.date === date);
+  const previousEntry = entries.find((row) => row.date === previousDate(date));
 
   useEffect(() => {
-    setOpeningCash(entry?.existing.openingCash ? String(entry.existing.openingCash) : "");
-    setOpeningUpi(entry?.existing.openingUpi ? String(entry.existing.openingUpi) : "");
+    const cashOpen = entry?.existing.openingCash ? entry.existing.openingCash : previousEntry?.existing.closingCash ?? entry?.existing.openingCash;
+    const upiOpen = entry?.existing.openingUpi ? entry.existing.openingUpi : previousEntry?.existing.closingUpi ?? entry?.existing.openingUpi;
+    setOpeningCash(cashOpen !== undefined ? String(cashOpen) : "");
+    setOpeningUpi(upiOpen !== undefined ? String(upiOpen) : "");
     setClosingCash(entry?.existing.closingCash ? String(entry.existing.closingCash) : "");
     setClosingUpi(entry?.existing.closingUpi ? String(entry.existing.closingUpi) : "");
-  }, [date, entry]);
+  }, [date, entry, previousEntry]);
 
   const totals = useMemo(() => {
     const dayEntry = entry;
@@ -81,14 +89,14 @@ export default function DailyHisaabPage() {
   return <div className="mx-auto max-w-4xl space-y-6 text-slate-900">
     <header><p className="text-sm font-semibold uppercase tracking-widest text-teal-700">MAGNEETOZ</p><h1 className="mt-2 text-3xl font-bold">Daily Hisaab</h1><p className="mt-1 text-slate-600">Aaj ki entries se expected Cash aur UPI balance apne aap niklega.</p></header>
     {error && <p className="rounded-lg bg-rose-50 p-3 text-rose-700">{error}</p>}
-    <Card className="border-slate-200 bg-white shadow-sm"><CardContent className="grid gap-4 p-5 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="hisaab-date">Date</Label><Input id="hisaab-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></div><div className="flex items-end text-sm text-slate-500">Revenue, expenses, and personal expenses are read from their saved entries for this date.</div></CardContent></Card>
+    <Card className="border-slate-200 bg-white shadow-sm"><CardContent className="grid gap-4 p-5 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="hisaab-date">Date</Label><Input id="hisaab-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></div><div className="flex items-end text-sm text-slate-500">Kal ka closing balance aaj ke opening mein auto-fill hota hai. Zaroorat ho to opening badal sakte hain.</div></CardContent></Card>
     <section className="grid gap-4 sm:grid-cols-2">
       {[{ name: "Cash", opening: openingCash, setOpening: setOpeningCash, revenue: totals.cashRevenue, expense: totals.cashExpenses, personal: totals.cashPersonal, expected: expectedCash, closing: closingCash, setClosing: setClosingCash }, { name: "UPI", opening: openingUpi, setOpening: setOpeningUpi, revenue: totals.upiRevenue, expense: totals.upiExpenses, personal: totals.upiPersonal, expected: expectedUpi, closing: closingUpi, setClosing: setClosingUpi }].map((item) => <Card key={item.name} className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle>{item.name} balance</CardTitle></CardHeader><CardContent className="space-y-4">
         <div className="space-y-2"><Label htmlFor={`opening-${item.name}`}>Opening {item.name}</Label><Input id={`opening-${item.name}`} inputMode="decimal" type="number" min="0" step="0.01" value={item.opening} onChange={(event) => item.setOpening(event.target.value)} placeholder="0" /></div>
         <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm"><div className="flex justify-between"><span>Revenue</span><b>{currency(item.revenue)}</b></div><div className="flex justify-between"><span>Business expenses</span><b>− {currency(item.expense)}</b></div><div className="flex justify-between"><span>Personal expenses</span><b>− {currency(item.personal)}</b></div></div>
         <div className="rounded-lg bg-teal-50 p-4"><p className="text-sm text-teal-900">Expected {item.name} at closing</p><p className="mt-1 text-2xl font-bold text-teal-950">{currency(item.expected)}</p></div>
         <div className="space-y-2"><Label htmlFor={`closing-${item.name}`}>Actual closing {item.name} (optional)</Label><Input id={`closing-${item.name}`} inputMode="decimal" type="number" min="0" step="0.01" value={item.closing} onChange={(event) => item.setClosing(event.target.value)} placeholder="Enter what you counted" /></div>
-        {item.closing !== "" && <p className="text-xs text-slate-500">Difference: {currency(asAmount(item.closing) - item.expected)}</p>}
+        {item.closing !== "" && (() => { const difference = asAmount(item.closing) - item.expected; return <p className={`text-sm font-semibold ${difference < 0 ? "text-rose-700" : difference > 0 ? "text-amber-700" : "text-emerald-700"}`}>{difference < 0 ? `${currency(Math.abs(difference))} kam` : difference > 0 ? `${currency(difference)} zyada` : "Hisaab barabar"}</p>; })()}
       </CardContent></Card>)}
     </section>
     {(totals.unknownBusinessExpenses > 0 || totals.unknownPersonalExpenses > 0) && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Some old expenses have no Cash/UPI mode saved, so they are not included in either balance. New entries will count automatically.</p>}
