@@ -239,6 +239,7 @@ export type PersonalExpense = {
   title: string;
   amount: number;
   category: PersonalExpenseCategory;
+  expenseType?: "Room" | "Self";
   date: string;
   paidBy?: string;
   paymentMethod?: string;
