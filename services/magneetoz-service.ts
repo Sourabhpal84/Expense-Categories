@@ -34,6 +34,25 @@ export async function saveDailyEntry(userId: string, date: string, entry: Omit<D
   const now=stamp();const auditRef=doc(collection(databaseRef,"auditLogs"));
   await runTransaction(databaseRef,async transaction=>{const existing=await transaction.get(ref);transaction.set(ref,{...entry,id,userId,date,updatedAt:now,createdAt:existing.exists()?String(existing.data().createdAt||now):now,serverUpdatedAt:serverTimestamp()},{merge:true});transaction.set(auditRef,{action:existing.exists()?"update_daily_entry":"create_daily_entry",collectionName:"dailyEntries",recordId:id,userId,date,createdAt:now,createdServerAt:serverTimestamp()});});
 }
+export async function moveDailyEntry(userId: string, fromDate: string, toDate: string, entry: Omit<DailyEntry, "id" | "userId" | "date" | "createdAt" | "updatedAt">) {
+  if (fromDate === toDate) return;
+  const databaseRef = database();
+  const sourceId = dailyEntryId(userId, fromDate);
+  const targetId = dailyEntryId(userId, toDate);
+  const sourceRef = doc(databaseRef, "dailyEntries", sourceId);
+  const targetRef = doc(databaseRef, "dailyEntries", targetId);
+  const auditRef = doc(collection(databaseRef, "auditLogs"));
+  const now = stamp();
+  await runTransaction(databaseRef, async transaction => {
+    const source = await transaction.get(sourceRef);
+    const target = await transaction.get(targetRef);
+    if (!source.exists() || source.data().userId !== userId) throw new Error("This revenue entry was not found.");
+    if (target.exists()) throw new Error("A revenue entry already exists on the new date. Edit that date first, then try again.");
+    transaction.set(targetRef, { ...source.data(), ...entry, id: targetId, userId, date: toDate, updatedAt: now, serverUpdatedAt: serverTimestamp() });
+    transaction.delete(sourceRef);
+    transaction.set(auditRef, { action: "move_daily_entry", collectionName: "dailyEntries", recordId: targetId, userId, fromDate, toDate, recordSnapshot: source.data(), createdAt: now, createdServerAt: serverTimestamp() });
+  });
+}
 export async function deleteDailyEntry(userId: string, date: string) {
   const databaseRef = database(); const id = dailyEntryId(userId, date); const ref = doc(databaseRef, "dailyEntries", id);
   const auditRef = doc(collection(databaseRef, "auditLogs")); const now = stamp();

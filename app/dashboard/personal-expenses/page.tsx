@@ -2,14 +2,14 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import jsPDF from "jspdf";
-import { Download, Plus, Wallet } from "lucide-react";
+import { Check, Download, Pencil, Plus, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useMagneetozData } from "@/hooks/use-magneetoz-data";
-import { addPersonalExpense } from "@/services/data-service";
+import { addPersonalExpense, updatePersonalExpense } from "@/services/data-service";
 import { currency } from "@/lib/utils";
 
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -31,6 +31,12 @@ export default function PersonalExpensesPage() {
   const [reportTo, setReportTo] = useState(today);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDate, setEditDate] = useState("");
+  const [editType, setEditType] = useState<ExpenseType>("Self");
+  const [editNotes, setEditNotes] = useState("");
+  const [editAmount, setEditAmount] = useState("");
+  const [editPaymentMethod, setEditPaymentMethod] = useState<"Cash" | "UPI">("Cash");
 
   const selectedDayExpenses = useMemo(
     () => personalExpenses.filter((expense) => expense.date === date),
@@ -59,6 +65,35 @@ export default function PersonalExpensesPage() {
       setMessage("Personal expense saved.");
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Could not save personal expense.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function startEditing(expense: (typeof personalExpenses)[number]) {
+    setEditingId(expense.id);
+    setEditDate(expense.date);
+    setEditType(expenseType(expense));
+    setEditNotes(expense.notes || expense.title || "");
+    setEditAmount(String(expense.amount));
+    setEditPaymentMethod(expense.paymentMethod === "UPI" ? "UPI" : "Cash");
+    setMessage("");
+  }
+
+  async function saveEdit(event: FormEvent, expenseId: string) {
+    event.preventDefault();
+    const value = Number(editAmount);
+    if (!Number.isFinite(value) || value <= 0) { setMessage("Enter an amount greater than zero."); return; }
+    if (!user || !configured) { setMessage("Please sign in to update personal expenses."); return; }
+    setSaving(true);
+    setMessage("");
+    try {
+      const note = editNotes.trim();
+      await updatePersonalExpense(expenseId, { date: editDate, expenseType: editType, title: note || `${editType} expense`, category: editType === "Room" ? "Room Rent" : "Other", notes: note, amount: value, paymentMethod: editPaymentMethod });
+      setEditingId(null);
+      setMessage("Personal expense updated.");
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not update personal expense.");
     } finally {
       setSaving(false);
     }
@@ -157,9 +192,16 @@ export default function PersonalExpensesPage() {
         <CardTitle className="flex items-center justify-between gap-3"><span>Personal expenses for {date}</span><span className="text-lg text-teal-800">{currency(total)}</span></CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
-        {selectedDayExpenses.map((expense) => <div key={expense.id} className="flex items-center justify-between gap-4 rounded-lg border border-slate-100 p-3">
+        {selectedDayExpenses.map((expense) => editingId === expense.id ? <form key={expense.id} onSubmit={(event) => saveEdit(event, expense.id)} className="grid gap-3 rounded-lg border border-teal-200 bg-teal-50/40 p-3 sm:grid-cols-2">
+          <div className="space-y-1"><Label htmlFor={`personal-edit-date-${expense.id}`}>Date</Label><Input id={`personal-edit-date-${expense.id}`} type="date" value={editDate} onChange={(event) => setEditDate(event.target.value)} /></div>
+          <div className="space-y-1"><Label htmlFor={`personal-edit-type-${expense.id}`}>Type</Label><select id={`personal-edit-type-${expense.id}`} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm" value={editType} onChange={(event) => setEditType(event.target.value as ExpenseType)}><option value="Room">Room</option><option value="Self">Self / Personal</option></select></div>
+          <div className="space-y-1"><Label htmlFor={`personal-edit-notes-${expense.id}`}>Note</Label><Input id={`personal-edit-notes-${expense.id}`} value={editNotes} onChange={(event) => setEditNotes(event.target.value)} /></div>
+          <div className="space-y-1"><Label htmlFor={`personal-edit-amount-${expense.id}`}>Amount (₹)</Label><Input id={`personal-edit-amount-${expense.id}`} type="number" min="0.01" step="0.01" value={editAmount} onChange={(event) => setEditAmount(event.target.value)} /></div>
+          <div className="space-y-1"><Label htmlFor={`personal-edit-mode-${expense.id}`}>Paid by</Label><select id={`personal-edit-mode-${expense.id}`} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm" value={editPaymentMethod} onChange={(event) => setEditPaymentMethod(event.target.value as "Cash" | "UPI")}><option>Cash</option><option>UPI</option></select></div>
+          <div className="flex items-end gap-2"><Button type="submit" size="sm" disabled={saving}><Check className="h-4 w-4" />Save</Button><Button type="button" size="sm" variant="outline" onClick={() => setEditingId(null)}><X className="h-4 w-4" />Cancel</Button></div>
+        </form> : <div key={expense.id} className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-100 p-3">
           <div><p className="font-medium">{expenseType(expense)}{expense.notes ? ` - ${expense.notes}` : ""}</p><p className="text-xs text-slate-500">{expense.date} · {expense.paymentMethod || "Mode not recorded"}</p></div>
-          <b className="shrink-0">{currency(expense.amount)}</b>
+          <div className="flex items-center gap-3"><b className="shrink-0">{currency(expense.amount)}</b><Button type="button" size="sm" variant="outline" onClick={() => startEditing(expense)}><Pencil className="h-4 w-4" />Edit</Button></div>
         </div>)}
         {selectedDayExpenses.length === 0 && <p className="py-3 text-sm text-slate-500">No personal expenses saved for this day yet.</p>}
       </CardContent>

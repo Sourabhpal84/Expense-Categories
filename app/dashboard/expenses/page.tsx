@@ -30,6 +30,7 @@ export default function ExpensesPage() {
   const [editTitle, setEditTitle] = useState("");
   const [editAmount, setEditAmount] = useState("");
   const [editDate, setEditDate] = useState("");
+  const [editPaidFrom, setEditPaidFrom] = useState<"shop_cash" | "business_bank_upi">("shop_cash");
   const [workingOnId, setWorkingOnId] = useState<string | null>(null);
   const recent = expenses;
   const total = expenses.filter((expense) => expense.date === date).reduce((sum, expense) => sum + expense.amount, 0);
@@ -77,11 +78,12 @@ export default function ExpensesPage() {
     finally { setSaving(false); }
   }
 
-  function startEditing(expenseId: string, currentTitle: string, currentAmount: number, currentDate: string) {
+  function startEditing(expenseId: string, currentTitle: string, currentAmount: number, currentDate: string, currentPaidFrom?: string) {
     setEditingId(expenseId);
     setEditTitle(currentTitle);
     setEditAmount(String(currentAmount));
     setEditDate(currentDate);
+    setEditPaidFrom(currentPaidFrom === "business_bank_upi" ? "business_bank_upi" : "shop_cash");
     setMessage("");
   }
 
@@ -95,7 +97,7 @@ export default function ExpensesPage() {
     setWorkingOnId(expenseId);
     setMessage("");
     try {
-      await updateExpense(expenseId, { vendor: title, notes: title, amount: value, date: editDate });
+      await updateExpense(expenseId, { vendor: title, notes: title, amount: value, date: editDate, paidFrom: editPaidFrom });
       setEditingId(null);
       setMessage("Expense updated.");
     } catch (reason) {
@@ -142,6 +144,7 @@ export default function ExpensesPage() {
             <div className="space-y-1"><Label htmlFor={`edit-title-${expense.id}`}>Item</Label><Input id={`edit-title-${expense.id}`} value={editTitle} onChange={(event) => setEditTitle(event.target.value)} /></div>
             <div className="space-y-1"><Label htmlFor={`edit-amount-${expense.id}`}>Amount (₹)</Label><Input id={`edit-amount-${expense.id}`} type="number" min="0.01" step="0.01" value={editAmount} onChange={(event) => setEditAmount(event.target.value)} /></div>
             <div className="space-y-1"><Label htmlFor={`edit-date-${expense.id}`}>Date</Label><Input id={`edit-date-${expense.id}`} type="date" value={editDate} onChange={(event) => setEditDate(event.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor={`edit-paid-from-${expense.id}`}>Paid by</Label><select id={`edit-paid-from-${expense.id}`} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm" value={editPaidFrom} onChange={(event) => setEditPaidFrom(event.target.value as "shop_cash" | "business_bank_upi")}><option value="shop_cash">Cash</option><option value="business_bank_upi">UPI</option></select></div>
             <div className="flex items-end gap-2">
               <Button type="submit" size="sm" disabled={workingOnId === expense.id}><Check className="h-4 w-4" />Save</Button>
               <Button type="button" size="sm" variant="outline" onClick={() => setEditingId(null)}><X className="h-4 w-4" />Cancel</Button>
@@ -149,7 +152,7 @@ export default function ExpensesPage() {
           </form> : <div className="flex flex-wrap items-center justify-between gap-3">
             <div><p className="font-medium">{title}</p><p className="text-xs text-slate-500">{expense.date}</p></div>
             <div className="flex items-center gap-3"><b>{currency(expense.amount)}</b>
-              <Button type="button" size="sm" variant="outline" aria-label={`Edit ${title}`} onClick={() => startEditing(expense.id, title, expense.amount, expense.date)}><Pencil className="h-4 w-4" />Edit</Button>
+              <Button type="button" size="sm" variant="outline" aria-label={`Edit ${title}`} onClick={() => startEditing(expense.id, title, expense.amount, expense.date, expense.paidFrom)}><Pencil className="h-4 w-4" />Edit</Button>
               <Button type="button" size="sm" variant="outline" aria-label={`Delete ${title}`} disabled={workingOnId === expense.id} onClick={() => removeExpense(expense.id, title)}><Trash2 className="h-4 w-4" />Delete</Button>
             </div>
           </div>}
