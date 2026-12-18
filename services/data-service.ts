@@ -10,7 +10,7 @@ import {
   where
 } from "firebase/firestore";
 import { db } from "@/firebase/config";
-import type { Budget, Expense, InventoryItem, PersonalExpense, Revenue } from "@/types";
+import type { Budget, EmiPayment, Expense, InventoryItem, PersonalExpense, Revenue } from "@/types";
 
 const nowIso = () => new Date().toISOString();
 
@@ -146,6 +146,24 @@ export async function deletePersonalExpense(id: string) {
   const database = requireDb();
   await deleteDoc(doc(database, "personalExpenses", id));
   await addAuditLog("delete", "personalExpenses", { id });
+}
+
+export async function addEmiPayment(input: Omit<EmiPayment, "id" | "createdAt" | "updatedAt">) {
+  const database = requireDb();
+  const saved = await addDoc(collection(database, "emiPayments"), removeUndefinedFields({ ...input, amount: Number(input.amount), createdAt: nowIso(), updatedAt: nowIso(), createdServerAt: serverTimestamp() }));
+  await addAuditLog("create", "emiPayments", { id: saved.id, amount: input.amount, lender: input.lender, userId: input.userId });
+}
+
+export async function updateEmiPayment(id: string, input: Partial<EmiPayment>) {
+  const database = requireDb();
+  await updateDoc(doc(database, "emiPayments", id), removeUndefinedFields({ ...input, updatedAt: nowIso() }));
+  await addAuditLog("update", "emiPayments", { id, ...input });
+}
+
+export async function deleteEmiPayment(id: string) {
+  const database = requireDb();
+  await deleteDoc(doc(database, "emiPayments", id));
+  await addAuditLog("delete", "emiPayments", { id });
 }
 
 export async function addBudget(input: Omit<Budget, "id" | "spent">) {

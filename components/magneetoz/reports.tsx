@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useMagneetozData } from "@/hooks/use-magneetoz-data";
 import { currency } from "@/lib/utils";
-import type { Expense } from "@/types";
+import type { EmiPayment, Expense } from "@/types";
 import type { DailyEntry } from "@/types/magneetoz";
 
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -28,7 +28,7 @@ function entryChannelTotals(entry: DailyEntry) {
   return { ...totals, cash: totals.cash + entry.gniot.cashSales + entry.jagat.cashSales, upi: totals.upi + entry.gniot.upiSales + entry.jagat.upiSales };
 }
 
-function makePdfReport(from: string, to: string, revenue: number, expenseTotal: number, items: Array<{ name: string; count: number; total: number }>, dailyRevenue: Array<{ date: string; cash: number; upi: number; ownly: number; zomato: number; swiggy: number; total: number }>, expenseRows: Expense[]) {
+function makePdfReport(from: string, to: string, revenue: number, expenseTotal: number, emiRows: EmiPayment[], items: Array<{ name: string; count: number; total: number }>, dailyRevenue: Array<{ date: string; cash: number; upi: number; ownly: number; zomato: number; swiggy: number; total: number }>, expenseRows: Expense[]) {
   const pdf = new jsPDF({ orientation: "landscape", format: "a4", unit: "mm" });
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
@@ -129,12 +129,14 @@ function makePdfReport(from: string, to: string, revenue: number, expenseTotal: 
   y += 5;
 
   const profit = revenue - expenseTotal;
+  const emiTotal = emiRows.reduce((sum, row) => sum + row.amount, 0);
   const cardGap = 5;
-  const cardWidth = (pageWidth - margin * 2 - cardGap * 2) / 3;
+  const cardWidth = (pageWidth - margin * 2 - cardGap * 3) / 4;
   const cards = [
     { label: "TOTAL REVENUE", amount: money(revenue), color: [13, 66, 66] as const },
     { label: "TOTAL EXPENSES", amount: money(expenseTotal), color: [180, 83, 9] as const },
-    { label: "REVENUE MINUS EXPENSES", amount: money(profit), color: [15, 118, 110] as const }
+    { label: "REVENUE MINUS EXPENSES", amount: money(profit), color: [15, 118, 110] as const },
+    { label: "LOAN EMI PAID (SEPARATE)", amount: money(emiTotal), color: [3, 105, 161] as const }
   ];
   cards.forEach((card, index) => {
     const x = margin + index * (cardWidth + cardGap);
@@ -187,6 +189,14 @@ function makePdfReport(from: string, to: string, revenue: number, expenseTotal: 
     { title: "AMOUNT", width: pageWidth - margin * 2 - 198, align: "right" }
   ], expenseRows.map((expense) => [expense.date, displayItem(expense), money(expense.amount)]));
 
+  drawTable("Loan EMI details", [
+    { title: "DATE", width: 34 },
+    { title: "LOAN / EMI", width: 54 },
+    { title: "NOTE", width: 92 },
+    { title: "PAID BY", width: 35 },
+    { title: "AMOUNT", width: pageWidth - margin * 2 - 215, align: "right" }
+  ], emiRows.map((row) => [row.date, row.lender, row.notes || "-", row.paymentMethod, money(row.amount)]));
+
   const pageCount = pdf.getNumberOfPages();
   for (let page = 1; page <= pageCount; page += 1) {
     pdf.setPage(page);
@@ -200,7 +210,7 @@ function makePdfReport(from: string, to: string, revenue: number, expenseTotal: 
 }
 
 export function BusinessReports() {
-  const { entries, expenses, personalExpenses, error } = useMagneetozData();
+  const { entries, expenses, personalExpenses, emiPayments, error } = useMagneetozData();
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
   const [searchDate, setSearchDate] = useState(today());
@@ -209,11 +219,13 @@ export function BusinessReports() {
   const [message, setMessage] = useState("");
   const revenueRows = useMemo(() => entries.filter((entry) => entry.date >= from && entry.date <= to).sort((a, b) => a.date.localeCompare(b.date)), [entries, from, to]);
   const expenseRows = useMemo(() => expenses.filter((expense) => expense.date >= from && expense.date <= to).sort((a, b) => a.date.localeCompare(b.date)), [expenses, from, to]);
+  const emiRows = useMemo(() => emiPayments.filter((payment) => payment.date >= from && payment.date <= to).sort((a, b) => a.date.localeCompare(b.date)), [emiPayments, from, to]);
   const revenue = revenueRows.reduce((sum, entry) => {
     const channels = entryChannelTotals(entry);
     return sum + channels.cash + channels.upi + channels.ownly + channels.zomato + channels.swiggy;
   }, 0);
   const expenseTotal = expenseRows.reduce((sum, expense) => sum + expense.amount, 0);
+  const emiTotal = emiRows.reduce((sum, payment) => sum + payment.amount, 0);
   const profit = revenue - expenseTotal;
   const itemTotals = useMemo(() => {
     const byName = new Map<string, { name: string; count: number; total: number }>();
@@ -236,6 +248,7 @@ export function BusinessReports() {
     if (!first || !last) return null;
     const periodExpenses = expenses.filter((expense) => expense.date >= from && expense.date <= to);
     const periodPersonalExpenses = personalExpenses.filter((expense) => expense.date >= from && expense.date <= to);
+    const periodEmiPayments = emiPayments.filter((payment) => payment.date >= from && payment.date <= to);
     const sales = revenueRows.reduce((sum, entry) => {
       const channels = entryChannelTotals(entry);
       return { cash: sum.cash + channels.cash, upi: sum.upi + channels.upi };
@@ -244,17 +257,19 @@ export function BusinessReports() {
     const upiExpenses = periodExpenses.filter((expense) => expense.paidFrom === "business_bank_upi").reduce((sum, expense) => sum + expense.amount, 0);
     const cashPersonal = periodPersonalExpenses.filter((expense) => expense.paymentMethod?.toLocaleLowerCase().includes("cash")).reduce((sum, expense) => sum + expense.amount, 0);
     const upiPersonal = periodPersonalExpenses.filter((expense) => expense.paymentMethod?.toLocaleLowerCase().includes("upi")).reduce((sum, expense) => sum + expense.amount, 0);
+    const cashEmi = periodEmiPayments.filter((payment) => payment.paymentMethod === "Cash").reduce((sum, payment) => sum + payment.amount, 0);
+    const upiEmi = periodEmiPayments.filter((payment) => payment.paymentMethod === "UPI").reduce((sum, payment) => sum + payment.amount, 0);
     return {
       from: first.date,
       to: last.date,
-      cashExpected: first.existing.openingCash + sales.cash - cashExpenses - cashPersonal,
-      upiExpected: first.existing.openingUpi + sales.upi - upiExpenses - upiPersonal,
+      cashExpected: first.existing.openingCash + sales.cash - cashExpenses - cashPersonal - cashEmi,
+      upiExpected: first.existing.openingUpi + sales.upi - upiExpenses - upiPersonal - upiEmi,
       cashActual: last.existing.closingCash,
       upiActual: last.existing.closingUpi,
       unknownExpenses: periodExpenses.filter((expense) => !expense.paidFrom || expense.paidFrom === "unknown").length,
       unknownPersonal: periodPersonalExpenses.filter((expense) => !expense.paymentMethod || (!expense.paymentMethod.toLocaleLowerCase().includes("cash") && !expense.paymentMethod.toLocaleLowerCase().includes("upi"))).length
     };
-  }, [expenses, from, personalExpenses, revenueRows, to]);
+  }, [emiPayments, expenses, from, personalExpenses, revenueRows, to]);
   const revenueChannel = useMemo(() => {
     const query = revenueSearch.trim().toLocaleLowerCase();
     const channels = ["Cash", "UPI", "Ownly", "Zomato", "Swiggy"] as const;
@@ -273,7 +288,7 @@ export function BusinessReports() {
   const searchTotal = searchResults.reduce((sum, expense) => sum + expense.amount, 0);
 
   function downloadPdf() {
-    makePdfReport(from, to, revenue, expenseTotal, itemTotals, dailyRevenue, expenseRows);
+    makePdfReport(from, to, revenue, expenseTotal, emiRows, itemTotals, dailyRevenue, expenseRows);
     setMessage("Your clear, multi-page PDF report has been downloaded.");
   }
 
@@ -324,7 +339,7 @@ export function BusinessReports() {
   }
 
   return <div className="mx-auto max-w-6xl space-y-6 text-slate-900">
-    <header><p className="text-sm font-semibold uppercase tracking-widest text-teal-700">MAGNEETOZ</p><h1 className="mt-2 text-3xl font-bold">Reports</h1><p className="mt-1 text-slate-600">Date-wise revenue and item-wise purchases, all for the dates you choose.</p></header>
+    <header><p className="text-sm font-semibold uppercase tracking-widest text-teal-700">MAGNEETOZ</p><h1 className="mt-2 text-3xl font-bold">Reports</h1><p className="mt-1 text-slate-600">Date-wise revenue, item-wise purchases, and loan EMI details for the dates you choose.</p></header>
     {error && <p className="rounded-lg bg-rose-50 p-3 text-rose-700">{error}</p>}
 
     <Card className="border-slate-200 bg-white shadow-sm"><CardContent className="flex flex-wrap items-end gap-4 p-5">
@@ -334,8 +349,8 @@ export function BusinessReports() {
       {from > to && <p className="text-sm text-rose-700">Start date must be before end date.</p>}
     </CardContent></Card>
 
-    <section className="grid gap-4 sm:grid-cols-3">
-      {[["Total revenue", revenue, "text-teal-800"], ["Total expenses", expenseTotal, "text-amber-700"], ["Revenue minus expenses", profit, profit >= 0 ? "text-slate-900" : "text-rose-700"]].map(([label, value, color]) => <Card key={String(label)} className="border-slate-200 bg-white shadow-sm"><CardContent className="p-5"><p className="text-sm text-slate-500">{label}</p><p className={`mt-2 text-2xl font-bold ${color}`}>{currency(Number(value))}</p></CardContent></Card>)}
+    <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {[["Total revenue", revenue, "text-teal-800"], ["Total expenses", expenseTotal, "text-amber-700"], ["Revenue minus expenses", profit, profit >= 0 ? "text-slate-900" : "text-rose-700"], ["Loan EMI paid · separate", emiTotal, "text-sky-800"]].map(([label, value, color]) => <Card key={String(label)} className="border-slate-200 bg-white shadow-sm"><CardContent className="p-5"><p className="text-sm text-slate-500">{label}</p><p className={`mt-2 text-2xl font-bold ${color}`}>{currency(Number(value))}</p></CardContent></Card>)}
     </section>
 
     <Card className="border-teal-100 bg-white shadow-sm"><CardHeader><CardTitle>Expected cash and UPI balance</CardTitle><p className="text-sm text-slate-500">For the selected dates, based on Existing Cart opening balance, Cash/UPI sales, and the Cash/UPI expense totals you enter in Daily Entry.</p></CardHeader><CardContent>
@@ -369,6 +384,10 @@ export function BusinessReports() {
     <Card className="border-slate-200 bg-white shadow-sm"><CardHeader><CardTitle>Expense details</CardTitle></CardHeader><CardContent className="space-y-1">
       {expenseRows.map((expense) => <div key={expense.id} className="flex items-center justify-between gap-3 border-b border-slate-100 py-2.5 text-sm"><span><b className="mr-2 font-medium text-slate-500">{expense.date}</b>{displayItem(expense)}</span><b className="shrink-0">{currency(expense.amount)}</b></div>)}
       {!expenseRows.length && <p className="text-sm text-slate-500">No expense details in this period.</p>}
+    </CardContent></Card>
+    <Card className="border-sky-100 bg-white shadow-sm"><CardHeader><CardTitle>Loan EMI details</CardTitle><p className="text-sm text-slate-500">EMI total for {from} to {to}: {currency(emiTotal)}. Kept separate from shop expenses and profit.</p></CardHeader><CardContent className="space-y-1">
+      {emiRows.map((payment) => <div key={payment.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 py-2.5 text-sm"><span><b className="mr-2 font-medium text-slate-500">{payment.date}</b>{payment.lender}{payment.notes ? <span className="text-slate-500"> · {payment.notes}</span> : null}<span className="ml-2 text-xs text-slate-500">{payment.paymentMethod}</span></span><b className="shrink-0">{currency(payment.amount)}</b></div>)}
+      {!emiRows.length && <p className="py-2 text-sm text-slate-500">No EMI payments in this period.</p>}
     </CardContent></Card>
     {message && <p role="status" className="text-sm text-emerald-800">{message}</p>}
   </div>;

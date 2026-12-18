@@ -248,6 +248,18 @@ export type PersonalExpense = {
   updatedAt: string;
 };
 
+export type EmiPayment = {
+  id: string;
+  userId: string;
+  lender: string;
+  amount: number;
+  date: string;
+  paymentMethod: "Cash" | "UPI";
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type Revenue = {
   id: string;
   userId: string;
