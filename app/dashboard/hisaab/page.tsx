@@ -73,15 +73,17 @@ export default function DailyHisaabPage() {
     try {
       const zeroCart = { opening: 0, sales: 0, cashSales: 0, upiSales: 0, expenses: 0, closing: 0, closingCash: 0, closingUpi: 0 };
       const existing = entry?.existing || { openingCash: 0, openingUpi: 0, cashSales: 0, upiSales: 0, ownlySales: 0, swiggySales: 0, zomatoSales: 0, expenses: 0, cashExpenses: 0, upiExpenses: 0, closingCash: 0, closingUpi: 0 };
+      const otherCartCash = (entry?.additionalCarts || []).reduce((sum, cart) => sum + cart.cashSales, 0) + (entry?.gniot.cashSales || 0) + (entry?.jagat.cashSales || 0);
+      const inferredMainCartCash = cashReceivedFromCount !== null && cashReceivedFromCount >= 0 ? Math.max(0, cashReceivedFromCount - otherCartCash) : existing.cashSales;
       await saveDailyEntry(user.uid, date, {
-        existing: { ...existing, openingCash: asAmount(openingCash), openingUpi: asAmount(openingUpi), closingCash: asAmount(closingCash), closingUpi: asAmount(closingUpi) },
+        existing: { ...existing, cashSales: inferredMainCartCash, openingCash: asAmount(openingCash), openingUpi: asAmount(openingUpi), closingCash: asAmount(closingCash), closingUpi: asAmount(closingUpi) },
         gniot: entry?.gniot || zeroCart,
         jagat: entry?.jagat || zeroCart,
         ...(entry?.cartName ? { cartName: entry.cartName } : {}),
         additionalCarts: entry?.additionalCarts || [],
         notes: entry?.notes || ""
       });
-      setMessage("Opening and closing balances saved.");
+      setMessage(cashReceivedFromCount === null ? "Opening and closing balances saved." : cashReceivedFromCount < 0 ? "Balances saved. Cash sales were not updated because the estimate is below zero; check the cash count and expenses." : `Balances saved. Estimated cash sales ${currency(cashReceivedFromCount)} were also saved in Revenue.`);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Could not save balances.");
     } finally { setSaving(false); }
